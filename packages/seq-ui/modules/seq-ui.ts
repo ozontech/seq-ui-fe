@@ -1,0 +1,154 @@
+import { existsSync } from 'node:fs'
+import {
+	addPlugin,
+	addTemplate,
+	createResolver,
+	defineNuxtModule,
+	extendPages,
+	hasNuxtModule,
+	installModule,
+	resolveAlias,
+	useLogger,
+} from '@nuxt/kit'
+
+import { SEQ_UI_ROUTES } from '../src/routes'
+
+import { SLOT_DEFAULTS, type SlotName } from '../src/slots/defaults'
+
+export interface ModuleOptions {
+	/** Путь, под которым живут страницы seq-ui: `/` в standalone, например `/seq` в хосте */
+	basePath: string
+	/** Layout хоста для страниц seq-ui */
+	layout: string | false
+	/** Адрес бэкенда по умолчанию. Хост может переопределить его адаптером `config` */
+	apiUrl: string
+	/** Свой UI-кит вместо встроенного (путь к модулю с теми же экспортами, что src/ui) */
+	ui?: string
+	/** Свои реализации слотов */
+	slots?: Partial<Record<SlotName, string>>
+	/** Подключить собранный CSS слоя (dist/seq-ui.css). Выключить, если хост сам собирает Tailwind по исходникам слоя */
+	css: boolean
+	/** Подключить сброс стилей Tailwind. По умолчанию выключен, чтобы не трогать стили хоста */
+	preflight: boolean
+}
+
+declare module '@nuxt/schema' {
+	interface NuxtConfig {
+		seqUi?: Partial<ModuleOptions>
+	}
+	interface PublicRuntimeConfig {
+		seqUi: {
+			apiUrl: string
+		}
+	}
+}
+
+const joinPath = (base: string, path: string) => `/${[base, path].join('/').split('/').filter(Boolean).join('/')}`
+
+export default defineNuxtModule<ModuleOptions>({
+	meta: {
+		name: 'seq-ui',
+		configKey: 'seqUi',
+	},
+	defaults: {
+		basePath: '/',
+		layout: 'default',
+		apiUrl: '',
+		css: true,
+		preflight: false,
+	},
+	async setup(options, nuxt) {
+		const logger = useLogger('seq-ui')
+		const { resolve } = createResolver(import.meta.url)
+		const resolveHostPath = (path: string) => resolveAlias(path, nuxt.options.alias)
+
+		if (!hasNuxtModule('@pinia/nuxt')) {
+			await installModule('@pinia/nuxt')
+		}
+
+		// Алиасы: ядро, заменяемый UI-кит и слоты
+		nuxt.options.alias['#seq-ui'] = resolve('../src')
+		nuxt.options.alias['#seq-ui-kit'] = options.ui ? resolveHostPath(options.ui) : resolve('../src/ui')
+
+		// Слот хоста — его default export, иначе дефолтная реализация из ядра
+		const slotExport = (name: SlotName) => {
+			const custom = options.slots?.[name]
+			if (custom) {
+				return `export { default as ${name} } from ${JSON.stringify(resolveHostPath(custom))}`
+			}
+			const { file, name: exportName } = SLOT_DEFAULTS[name]
+			return `export { ${exportName} as ${name} } from ${JSON.stringify(resolve(`../src/${file}`))}`
+		}
+		const slotNames = Object.keys(SLOT_DEFAULTS) as SlotName[]
+		const slots = addTemplate({
+			filename: 'seq-ui/slots.mjs',
+			write: true,
+			getContents: () => slotNames.map(slotExport).join('\n'),
+		})
+		addTemplate({
+			filename: 'seq-ui/slots.d.ts',
+			write: true,
+			getContents: () => `export * from ${JSON.stringify(resolve('../src/slots'))}\n`,
+		})
+		nuxt.options.alias['#seq-ui-slots'] = slots.dst
+
+		// runtimeConfig хоста (и NUXT_PUBLIC_SEQ_UI_API_URL) приоритетнее опции модуля
+		nuxt.options.runtimeConfig.public.seqUi = {
+			apiUrl: nuxt.options.runtimeConfig.public.seqUi?.apiUrl || options.apiUrl,
+		}
+
+		addPlugin(resolve('../src/nuxt/plugin'))
+
+		const meta = options.layout === false ? { layout: false as const } : { layout: options.layout }
+		extendPages((pages) => {
+			pages.push(
+				{
+					name: SEQ_UI_ROUTES.search,
+					path: joinPath(options.basePath, '/'),
+					file: resolve('../src/pages/index.tsx'),
+					meta,
+				},
+				{
+					name: SEQ_UI_ROUTES.log,
+					path: joinPath(options.basePath, 'logs/:id'),
+					file: resolve('../src/pages/log/index.tsx'),
+					meta,
+				},
+			)
+		})
+
+		// CodeMirror, chart.js и localStorage не рассчитаны на SSR
+		if (nuxt.options.ssr) {
+			nuxt.options.routeRules = {
+				...nuxt.options.routeRules,
+				[joinPath(options.basePath, '**')]: { ssr: false },
+			}
+		}
+
+		// Объявление слоя seq-ui-defaults раньше CSS хоста: токены и сброс seq-ui слабее любых стилей хоста
+		nuxt.options.css.unshift(resolve('../src/assets/layers.css'))
+
+		if (options.preflight) {
+			nuxt.options.css.push(resolve('../dist/preflight.css'))
+		}
+		if (options.css) {
+			const css = resolve('../dist/seq-ui.css')
+			if (!existsSync(css)) {
+				logger.warn('dist/seq-ui.css не найден — выполните `npm run build:css` (или `dev:css`) в seq-ui')
+			}
+			nuxt.options.css.push(css)
+		}
+
+		nuxt.hook('vite:extendConfig', (config) => {
+			config.resolve ||= {}
+			// Слой, подключённый по локальному пути, лежит рядом со своим node_modules.
+			// Без dedupe Vue/роутер/Pinia загрузятся второй копией и приложение сломается.
+			const dedupe = new Set([...(config.resolve.dedupe ?? []), 'vue', 'vue-router', 'pinia'])
+			config.resolve.dedupe = [...dedupe]
+
+			config.server ||= {}
+			config.server.fs ||= {}
+			config.server.fs.allow = [...(config.server.fs.allow ?? []), resolve('../../..')]
+		})
+	},
+})

@@ -1,0 +1,181 @@
+/*
+ * Тема и общие стили seq-ui. Цвета берутся только из переменных --seq-*:
+ * хост может переопределить их под свою дизайн-систему.
+ * Файл не подключает сам Tailwind — это делает точка входа (standalone или seq-ui.css слоя).
+ */
+
+/* Классы Tailwind ищутся в исходниках слоя — путь от этого файла, поэтому работает при любом способе установки */
+@source "../";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--seq-radius) - 4px);
+  --radius-md: calc(var(--seq-radius) - 2px);
+  --radius-lg: var(--seq-radius);
+  --radius-xl: calc(var(--seq-radius) + 4px);
+  --color-background: var(--seq-background);
+  --color-foreground: var(--seq-foreground);
+  --color-card: var(--seq-card);
+  --color-card-foreground: var(--seq-card-foreground);
+  --color-popover: var(--seq-popover);
+  --color-popover-foreground: var(--seq-popover-foreground);
+  --color-primary: var(--seq-primary);
+  --color-primary-foreground: var(--seq-primary-foreground);
+  --color-secondary: var(--seq-secondary);
+  --color-secondary-foreground: var(--seq-secondary-foreground);
+  --color-muted: var(--seq-muted);
+  --color-muted-foreground: var(--seq-muted-foreground);
+  --color-accent: var(--seq-accent);
+  --color-accent-foreground: var(--seq-accent-foreground);
+  --color-destructive: var(--seq-destructive);
+  --color-border: var(--seq-border);
+  --color-input: var(--seq-input);
+  --color-ring: var(--seq-ring);
+  --color-chart-1: var(--seq-chart-1);
+  --color-chart-2: var(--seq-chart-2);
+  --color-chart-3: var(--seq-chart-3);
+  --color-chart-4: var(--seq-chart-4);
+  --color-chart-5: var(--seq-chart-5);
+  --color-sidebar: var(--seq-sidebar);
+  --color-sidebar-foreground: var(--seq-sidebar-foreground);
+  --color-sidebar-primary: var(--seq-sidebar-primary);
+  --color-sidebar-primary-foreground: var(--seq-sidebar-primary-foreground);
+  --color-sidebar-accent: var(--seq-sidebar-accent);
+  --color-sidebar-accent-foreground: var(--seq-sidebar-accent-foreground);
+  --color-sidebar-border: var(--seq-sidebar-border);
+  --color-sidebar-ring: var(--seq-sidebar-ring);
+  --color-destructive-foreground: var(--seq-destructive-foreground);
+}
+
+/*
+ * Самый слабый слой: токены по умолчанию и сброс нативных элементов только внутри seq-ui.
+ * Хост переопределяет токены обычным CSS вне слоёв (например, :root { --seq-font-sans: ... }).
+ * Модуль слоя объявляет seq-ui-defaults раньше CSS хоста, поэтому слой слабее любых слоёв хоста.
+ */
+@layer seq-ui-defaults {
+  :root {
+    --seq-font-sans: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    --seq-radius: 0.625rem;
+    --seq-background: oklch(1 0 0);
+    --seq-foreground: oklch(0.129 0.042 264.695);
+    --seq-card: oklch(1 0 0);
+    --seq-card-foreground: oklch(0.129 0.042 264.695);
+    --seq-popover: oklch(1 0 0);
+    --seq-popover-foreground: oklch(0.129 0.042 264.695);
+    --seq-primary: oklch(0.208 0.042 265.755);
+    --seq-primary-foreground: oklch(0.984 0.003 247.858);
+    --seq-secondary: oklch(0.968 0.007 247.896);
+    --seq-secondary-foreground: oklch(0.208 0.042 265.755);
+    --seq-muted: oklch(0.968 0.007 247.896);
+    --seq-muted-foreground: oklch(0.554 0.046 257.417);
+    --seq-accent: oklch(0.968 0.007 247.896);
+    --seq-accent-foreground: oklch(0.208 0.042 265.755);
+    --seq-destructive: oklch(0.577 0.245 27.325);
+    --seq-border: oklch(0.929 0.013 255.508);
+    --seq-input: oklch(0.929 0.013 255.508);
+    --seq-ring: oklch(0.704 0.04 256.788);
+    --seq-chart-1: oklch(0.646 0.222 41.116);
+    --seq-chart-2: oklch(0.6 0.118 184.704);
+    --seq-chart-3: oklch(0.398 0.07 227.392);
+    --seq-chart-4: oklch(0.828 0.189 84.429);
+    --seq-chart-5: oklch(0.769 0.188 70.08);
+    --seq-sidebar: oklch(0.984 0.003 247.858);
+    --seq-sidebar-foreground: oklch(0.129 0.042 264.695);
+    --seq-sidebar-primary: oklch(0.208 0.042 265.755);
+    --seq-sidebar-primary-foreground: oklch(0.984 0.003 247.858);
+    --seq-sidebar-accent: oklch(0.968 0.007 247.896);
+    --seq-sidebar-accent-foreground: oklch(0.208 0.042 265.755);
+    --seq-sidebar-border: oklch(0.929 0.013 255.508);
+    --seq-sidebar-ring: oklch(0.704 0.04 256.788);
+  }
+
+  .dark {
+    --seq-background: oklch(0.129 0.042 264.695);
+    --seq-foreground: oklch(0.984 0.003 247.858);
+    --seq-card: oklch(0.208 0.042 265.755);
+    --seq-card-foreground: oklch(0.984 0.003 247.858);
+    --seq-popover: oklch(0.208 0.042 265.755);
+    --seq-popover-foreground: oklch(0.984 0.003 247.858);
+    --seq-primary: oklch(0.929 0.013 255.508);
+    --seq-primary-foreground: oklch(0.208 0.042 265.755);
+    --seq-secondary: oklch(0.279 0.041 260.031);
+    --seq-secondary-foreground: oklch(0.984 0.003 247.858);
+    --seq-muted: oklch(0.279 0.041 260.031);
+    --seq-muted-foreground: oklch(0.704 0.04 256.788);
+    --seq-accent: oklch(0.279 0.041 260.031);
+    --seq-accent-foreground: oklch(0.984 0.003 247.858);
+    --seq-destructive: oklch(0.704 0.191 22.216);
+    --seq-border: oklch(1 0 0 / 10%);
+    --seq-input: oklch(1 0 0 / 15%);
+    --seq-ring: oklch(0.551 0.027 264.364);
+    --seq-chart-1: oklch(0.488 0.243 264.376);
+    --seq-chart-2: oklch(0.696 0.17 162.48);
+    --seq-chart-3: oklch(0.769 0.188 70.08);
+    --seq-chart-4: oklch(0.627 0.265 303.9);
+    --seq-chart-5: oklch(0.645 0.246 16.439);
+    --seq-sidebar: oklch(0.208 0.042 265.755);
+    --seq-sidebar-foreground: oklch(0.984 0.003 247.858);
+    --seq-sidebar-primary: oklch(0.488 0.243 264.376);
+    --seq-sidebar-primary-foreground: oklch(0.984 0.003 247.858);
+    --seq-sidebar-accent: oklch(0.279 0.041 260.031);
+    --seq-sidebar-accent-foreground: oklch(0.984 0.003 247.858);
+    --seq-sidebar-border: oklch(1 0 0 / 10%);
+    --seq-sidebar-ring: oklch(0.551 0.027 264.364);
+  }
+
+  /* Корень страниц seq-ui и контейнеры порталов: поповеры reka-ui и дроуеры vaul рендерятся в body */
+  :where(.seq-ui, [data-reka-popper-content-wrapper], [data-vaul-drawer]) {
+    font-family: var(--seq-font-sans);
+  }
+
+  :where(.seq-ui, [data-reka-popper-content-wrapper], [data-vaul-drawer]) * {
+    border-color: var(--seq-border);
+    outline-color: color-mix(in oklab, var(--seq-ring) 50%, transparent);
+  }
+
+  /* Триггеры reka-ui — нативные <button>: убираем оформление браузера, если у хоста нет своего сброса */
+  :where(.seq-ui, [data-reka-popper-content-wrapper], [data-vaul-drawer]) :where(button, input, select, textarea) {
+    margin: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    background-color: transparent;
+    border-width: 0;
+    border-style: solid;
+  }
+}
+
+.elevation {
+  box-shadow: 0 8px 16px -2px rgb(0 0 0 / 12%), 0 0 2px rgb(0 0 0 / 12%);
+}
+
+@layer components {
+  tr[data-nonhoverable]:hover {
+    background-color: var(--seq-background) !important;
+  }
+
+  .pinned-cell {
+    --data-grid-pinned-border:2px solid var(--seq-border);
+  }
+
+  .pinned-cell.first-right {
+    border-left: var(--data-grid-pinned-border);
+  }
+
+  .pinned-cell.last-left {
+    border-right: var(--data-grid-pinned-border);
+  }
+
+  .resizer {
+    @apply absolute top-0 bottom-0 right-0 grid justify-end w-2 select-none touch-none after:w-[1px] after:mx-[0] after:my-[8px] after:bg-border after:rounded-xs after:duration-[0.2s] after:ease-in after:content-[""];
+  }
+
+  .resizer.hoverable:hover {
+    @apply cursor-col-resize after:w-[3px] after:bg-primary
+  }
+
+  .resizer.hoverable.isResizing {
+    @apply after:w-[3px] after:bg-primary
+  }
+}

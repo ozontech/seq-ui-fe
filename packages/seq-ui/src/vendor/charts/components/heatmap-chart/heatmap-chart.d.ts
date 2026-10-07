@@ -1,0 +1,50 @@
+import type { ExtractProps } from '#seq-ui/lib/prop-types';
+import type { ChartRenderLoader, TimeSeriesParams } from '../base-chart/types';
+import type { HeatmapChartColors, HeatmapChartData, HeatmapRenderLegend, HeatmapRenderTooltip } from './types';
+export declare const heatmapChartProps: {
+    data: import("#seq-ui/lib/prop-types").RequiredProp<HeatmapChartData[]>;
+    timeParams: import("#seq-ui/lib/prop-types").RequiredProp<TimeSeriesParams>;
+    height: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    width: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    isLoading: import("#seq-ui/lib/prop-types").DefaultedProp<boolean>;
+    timezone: import("#seq-ui/lib/prop-types").OptionalProp<string>;
+    axes: import("#seq-ui/lib/prop-types").OptionalProp<import("uplot").Axis[]>;
+    plugins: import("#seq-ui/lib/prop-types").OptionalProp<import("uplot").Plugin[]>;
+    hooks: import("#seq-ui/lib/prop-types").OptionalProp<import("uplot").Hooks.Arrays>;
+    colors: import("#seq-ui/lib/prop-types").OptionalProp<HeatmapChartColors>;
+    renderLegend: import("#seq-ui/lib/prop-types").OptionalProp<HeatmapRenderLegend>;
+    renderTooltip: import("#seq-ui/lib/prop-types").OptionalProp<HeatmapRenderTooltip>;
+    renderLoader: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderLoader>;
+};
+export type HeatmapChartProps = ExtractProps<typeof heatmapChartProps>;
+export declare const HeatmapChart: import("vue").DefineComponent<import("vue").ExtractPropTypes<{
+    data: import("#seq-ui/lib/prop-types").RequiredProp<HeatmapChartData[]>;
+    timeParams: import("#seq-ui/lib/prop-types").RequiredProp<TimeSeriesParams>;
+    height: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    width: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    isLoading: import("#seq-ui/lib/prop-types").DefaultedProp<boolean>;
+    timezone: import("#seq-ui/lib/prop-types").OptionalProp<string>;
+    axes: import("#seq-ui/lib/prop-types").OptionalProp<import("uplot").Axis[]>;
+    plugins: import("#seq-ui/lib/prop-types").OptionalProp<import("uplot").Plugin[]>;
+    hooks: import("#seq-ui/lib/prop-types").OptionalProp<import("uplot").Hooks.Arrays>;
+    colors: import("#seq-ui/lib/prop-types").OptionalProp<HeatmapChartColors>;
+    renderLegend: import("#seq-ui/lib/prop-types").OptionalProp<HeatmapRenderLegend>;
+    renderTooltip: import("#seq-ui/lib/prop-types").OptionalProp<HeatmapRenderTooltip>;
+    renderLoader: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderLoader>;
+}>, () => import("vue/jsx-runtime").JSX.Element, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<import("vue").ExtractPropTypes<{
+    data: import("#seq-ui/lib/prop-types").RequiredProp<HeatmapChartData[]>;
+    timeParams: import("#seq-ui/lib/prop-types").RequiredProp<TimeSeriesParams>;
+    height: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    width: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    isLoading: import("#seq-ui/lib/prop-types").DefaultedProp<boolean>;
+    timezone: import("#seq-ui/lib/prop-types").OptionalProp<string>;
+    axes: import("#seq-ui/lib/prop-types").OptionalProp<import("uplot").Axis[]>;
+    plugins: import("#seq-ui/lib/prop-types").OptionalProp<import("uplot").Plugin[]>;
+    hooks: import("#seq-ui/lib/prop-types").OptionalProp<import("uplot").Hooks.Arrays>;
+    colors: import("#seq-ui/lib/prop-types").OptionalProp<HeatmapChartColors>;
+    renderLegend: import("#seq-ui/lib/prop-types").OptionalProp<HeatmapRenderLegend>;
+    renderTooltip: import("#seq-ui/lib/prop-types").OptionalProp<HeatmapRenderTooltip>;
+    renderLoader: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderLoader>;
+}>> & Readonly<{}>, {
+    isLoading: boolean;
+}, {}, {}, {}, string, import("vue").ComponentProvideOptions, true, {}, any>;

@@ -1,0 +1,17 @@
+{
+  "name": "@ozon-o11y-ui/charts",
+  "version": "1.5.0",
+  "description": "Ozon Observability Charts",
+  "main": "index.js",
+  "scripts": {
+  },
+  "peerDependencies": {
+    "date-fns": "^3.6.0",
+    "lodash.throttle": "^4.1.1",
+    "ramda": "^0.30.1",
+    "uplot": "^1.6.32"
+  },
+  "author": "Anna Lysenko",
+  "license": "ISC",
+  "types": "./index.d.ts"
+}

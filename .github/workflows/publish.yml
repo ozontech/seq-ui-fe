@@ -1,0 +1,39 @@
+name: Publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Check version matches tag
+        run: |
+          VERSION=$(node -p "require('./packages/seq-ui/package.json').version")
+          test "v$VERSION" = "${{ github.ref_name }}" || { echo "Tag ${{ github.ref_name }} != package version $VERSION"; exit 1; }
+
+      - name: Publish @ozontech/seq-ui
+        run: npm publish -w packages/seq-ui --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
