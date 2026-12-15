@@ -4,6 +4,7 @@ import type { FetchMessagesNormalizedData } from '#seq-ui/api/services/seq-ui-se
 import type { Message } from '#seq-ui/types/messages'
 import type { Histogram, SortDirection } from '#seq-ui/types/shared'
 import { histogramInterval, type useHistogram } from '../use-histogram'
+import { scrollBatch, type ScrollPosition } from '#seq-ui/helpers/log-pagination'
 import type { ActiveSearch, SearchPhase } from './search-state'
 
 function responseStatus({ partialResponse, error }: FetchMessagesNormalizedData) {
@@ -25,43 +26,51 @@ export function useLogResults(active: ActiveSearch, histogram: ReturnType<typeof
   const timeDirection = ref<SortDirection>('desc')
   const isLoading = computed(() => phase.value === 'loading')
   const isLoadingMore = ref(false)
-  const hasMore = ref(false)
+  const position = shallowRef<ScrollPosition>({ kind: 'start' })
+  const hasMore = computed(() => position.value.kind === 'more')
+  const committedIds = new Set<string>()
+  let committed: Message[] = []
   const error = ref<string>()
   const loadMoreError = ref<string>()
-  const warning = ref<string>()
+  const warning = computed(() => position.value.kind === 'paused' ? position.value.warning : undefined)
   let pending: AbortController | undefined
 
   function reset() {
     pending?.abort()
     pending = undefined
     phase.value = 'idle'
-    data.value = []
+    committed = []
+    committedIds.clear()
+    data.value = committed
+    position.value = { kind: 'start' }
     total.value = undefined
     error.value = undefined
     loadMoreError.value = undefined
-    warning.value = undefined
     isLoadingMore.value = false
-    hasMore.value = false
   }
 
-  async function fetchRows(append: boolean) {
+  async function fetchRows() {
     const current = active.value
-    if (!current || pending) return
+    const start = position.value
+    if (!current || pending || start.kind === 'end') return
     const { run, client } = current
+    const initial = start.kind === 'start'
+    const offsetId = initial ? undefined : start.offsetId
+    const order = timeDirection.value
     const request = new AbortController()
     pending = request
     // Sorting replaces the row request within a run. Even a client ignoring
     // AbortSignal must not commit an older response or clear a newer spinner.
     const isCurrent = () => current === active.value && pending === request && !request.signal.aborted
     const fail = (message: string) => {
-      if (append) loadMoreError.value = message
+      if (!initial) loadMoreError.value = message
       else {
         error.value = message
         phase.value = 'error'
       }
     }
 
-    if (append) {
+    if (!initial) {
       isLoadingMore.value = true
       loadMoreError.value = undefined
     } else {
@@ -69,7 +78,8 @@ export function useLogResults(active: ActiveSearch, histogram: ReturnType<typeof
       error.value = undefined
     }
 
-    const embedded = !append && histogram.beginEmbedded()
+    const embedded = offsetId === undefined && histogram.beginEmbedded()
+    let partial = false
     let buckets: Histogram | undefined
     try {
       const limit = await current.pageSize
@@ -78,9 +88,9 @@ export function useLogResults(active: ActiveSearch, histogram: ReturnType<typeof
         query: run.requestQuery,
         from: run.from,
         to: run.to,
-        offset: data.value.length,
+        ...(offsetId === undefined ? {} : { offsetId }),
         limit,
-        order: timeDirection.value,
+        order,
         interval: embedded ? histogramInterval(run)[1] : undefined,
       }, request.signal)
       if (!isCurrent()) return
@@ -90,11 +100,15 @@ export function useLogResults(active: ActiveSearch, histogram: ReturnType<typeof
         return
       }
 
-      if (status.warning) warning.value = status.warning
-      if (Number.isFinite(response.total)) total.value = response.total
-      // Only committed rows advance the offset. Some servers omit the total.
-      data.value = data.value.concat(response.events)
-      hasMore.value = response.events.length === limit
+      partial = !!status.warning
+      const batch = scrollBatch(response.events, limit, committedIds, offsetId, status.warning)
+      // Retry replaces the unconfirmed tail, never the successful prefix.
+      data.value = batch.rows.length ? committed.concat(batch.rows) : committed
+      position.value = batch.position
+      if (batch.position.kind !== 'paused') {
+        committed = data.value
+        for (const row of batch.rows) if (row._id) committedIds.add(row._id)
+      }
       phase.value = data.value.length ? 'ready' : 'empty'
       buckets = response.histogram
     } catch {
@@ -103,14 +117,14 @@ export function useLogResults(active: ActiveSearch, histogram: ReturnType<typeof
       if (isCurrent()) {
         pending = undefined
         isLoadingMore.value = false
-        if (embedded) histogram.finishEmbedded(buckets)
+        if (embedded) histogram.finishEmbedded(buckets, partial)
       }
     }
   }
 
   function reload() {
     reset()
-    return fetchRows(false)
+    return fetchRows()
   }
 
   function setTimeDirection(direction: SortDirection) {
@@ -120,12 +134,13 @@ export function useLogResults(active: ActiveSearch, histogram: ReturnType<typeof
   }
 
   async function loadMore() {
-    if (hasMore.value && !loadMoreError.value) await fetchRows(true)
+    if (hasMore.value && !loadMoreError.value) await fetchRows()
   }
 
   async function retry() {
-    if (phase.value === 'error') await fetchRows(false)
-    else if (loadMoreError.value) await fetchRows(true)
+    if (phase.value === 'error' || loadMoreError.value || position.value.kind === 'paused') {
+      await fetchRows()
+    }
   }
 
   return {

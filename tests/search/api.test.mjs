@@ -1,21 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { createJiti } from 'jiti'
-import { deferred, searchFixture } from './fixture.mjs'
+import { deferred } from './fixture.mjs'
+import { jiti, setup } from './setup.mjs'
 
-const src = fileURLToPath(new URL('../../packages/seq-ui/src', import.meta.url))
-const jiti = createJiti(import.meta.url, { alias: { '#seq-ui': src } })
-const { createPinia, setActivePinia } = await jiti.import('pinia')
-const { SeqUiServerService } = await jiti.import('#seq-ui/api/services/seq-ui-server')
 const { loadLimits, searchPageSize } = await jiti.import('#seq-ui/api/search-limits')
-setActivePinia(createPinia())
-
-function setup(count, options) {
-  const fixture = searchFixture(count, options)
-  return { ...fixture, api: new SeqUiServerService(fixture.http) }
-}
-
 const window = { query: 'Row', from: '2026-01-01T00:00:00Z', to: '2026-01-01T00:01:00Z' }
 
 for (const order of ['asc', 'desc']) {

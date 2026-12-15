@@ -33,10 +33,11 @@ export const useHistogram = (active: ActiveSearch) => {
     return true
   }
 
-  function finishEmbedded(data?: Histogram) {
+  function finishEmbedded(data?: Histogram, partial = false) {
     if (phase.value !== 'embedded') return
     if (data) state.value = data
-    phase.value = data ? 'ready' : 'idle'
+    // Keep partial buckets visible, but allow retry of the initial request.
+    phase.value = data && !partial ? 'ready' : 'idle'
   }
 
   async function fetchHistogram() {

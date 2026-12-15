@@ -50,9 +50,8 @@ export const MessagesLayout = defineComponent({
             interval={logs.interval}
             whenEditQuery={logs.editQuery}
           />
-          {results.warning.value && <div role="status">{results.warning.value}</div>}
           {results.isLoading.value && <div role="status" class="sr-only">Loading logs…</div>}
-          {results.phase.value !== 'error' && (
+          {results.phase.value !== 'error' && !(results.warning.value && !results.data.value.length) && (
             <LogTable
               data={results.data.value}
               query={current.spec.expression}
@@ -60,12 +59,21 @@ export const MessagesLayout = defineComponent({
               timeDirection={results.timeDirection.value}
               setTimeDirection={results.setTimeDirection}
               isLoading={results.isLoading.value}
-              loadMore={results.loadMore}
+              loadMore={results.hasMore.value && !results.isLoadingMore.value && !results.loadMoreError.value
+                ? results.loadMore : undefined}
               pinned={logs.pinned.value}
               selectedColumns={logs.columns.selected.value}
               whenColumnsChange={logs.columns.set}
               whenEditQuery={logs.editQuery}
             />
+          )}
+          {results.warning.value && (
+            <div class="flex items-center gap-3">
+              <span role="status">{results.warning.value}</span>
+              {!results.loadMoreError.value && (
+                <Button variant="secondary" disabled={results.isLoadingMore.value} whenClick={results.retry}>Retry</Button>
+              )}
+            </div>
           )}
           {results.isLoadingMore.value && <div role="status">Loading more logs…</div>}
           {(results.error.value || results.loadMoreError.value) && (

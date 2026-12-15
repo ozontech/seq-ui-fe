@@ -17,20 +17,21 @@ export const useDataGridBody = <T extends RowData>() => {
     },
     setup(props) {
       const lastRowRef = ref<HTMLTableRowElement>()
-      const onIntersection = (entries: IntersectionObserverEntry[]) => {
-        entries.forEach((entry) => {
-          if (!props.isLoading && entry.isIntersecting && entry.target === lastRowRef.value) {
-            props.loadMore?.()
-          }
+      // Reobserve after the DOM update, including when a full batch is
+      // still shorter than the viewport and no scroll event will fire.
+      watch([lastRowRef, () => props.loadMore, () => props.isLoading], ([row, loadMore, loading], _, onCleanup) => {
+        if (!row || !loadMore || loading) return
+        let active = true
+        const observer = new IntersectionObserver(entries => {
+          if (!active || props.isLoading || props.loadMore !== loadMore || lastRowRef.value !== row) return
+          if (entries.some(entry => entry.isIntersecting && entry.target === row)) loadMore()
         })
-      }
-
-      watch(lastRowRef, (row, _, onCleanup) => {
-        if (!row) return
-        const observer = new IntersectionObserver(onIntersection)
         observer.observe(row)
-        onCleanup(() => observer.disconnect())
-      })
+        onCleanup(() => {
+          active = false
+          observer.disconnect()
+        })
+      }, { flush: 'post' })
 
       const renderSkeleton = () => {
         return Array.from({ length: 50 }, (_, index) => (

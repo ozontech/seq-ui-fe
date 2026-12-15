@@ -85,10 +85,16 @@ export const useDataGrid = <T extends RowData>() => {
         }
       })
 
-      // Row ids are positional. Do not expand an unrelated log at the same
-      // index after a new search or a change of server-side sorting.
-      watch(data, rows => {
-        if (!rows.length) expanded.value = {}
+      // Positional row IDs can be reused when retry replaces a partial tail.
+      // Keep expansions only for rows that are still the same objects.
+      watch(data, (rows, previous) => {
+        if (!rows.length || expanded.value === true) {
+          expanded.value = {}
+          return
+        }
+        for (const id of Object.keys(expanded.value)) {
+          if (rows[Number(id)] !== previous[Number(id)]) delete expanded.value[id]
+        }
       })
 
       watch(columns, () => {

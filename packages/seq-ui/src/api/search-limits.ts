@@ -1,4 +1,4 @@
-import { DEFAULT_LIMIT } from '#seq-ui/constants/search'
+import { resolvePageSize } from '#seq-ui/helpers/log-pagination'
 import type { SeqapiV1GetLimitsResponseDto as Limits } from './generated/seq-ui-server'
 
 export type LimitsSource = {
@@ -43,7 +43,5 @@ async function fetchLimits(getLimits: NonNullable<LimitsSource['getLimits']>) {
 
 export async function searchPageSize(client: LimitsSource, key?: string) {
   const { maxSearchLimit } = await loadLimits(client, key)
-  return maxSearchLimit !== undefined && Number.isInteger(maxSearchLimit) && maxSearchLimit > 0
-    ? Math.min(DEFAULT_LIMIT, maxSearchLimit)
-    : DEFAULT_LIMIT
+  return resolvePageSize(maxSearchLimit)
 }

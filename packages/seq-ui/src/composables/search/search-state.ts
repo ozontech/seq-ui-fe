@@ -1,5 +1,6 @@
 import type { ComputedRef, Ref } from 'vue'
 import type { LimitsSource } from '#seq-ui/api/search-limits'
+import type { ResultView } from '#seq-ui/helpers/log-pagination'
 import type { SortDirection } from '#seq-ui/types/shared'
 import type { SeqUiServerService } from '#seq-ui/api/services/seq-ui-server'
 import type { AggregationConfig } from '#seq-ui/types/aggregations'
@@ -19,9 +20,7 @@ export type SearchRun = Readonly<{
 export type SearchClient = Pick<SeqUiServerService,
   'fetchMessages' | 'fetchHistogram' | 'fetchAggregationsChunk'> & LimitsSource
 
-export type ResultView =
-  | { mode: 'scroll' }
-  | { mode: 'pages'; page: number }
+export type { ResultView }
 
 export type ResultLocation = { view: ResultView; order: SortDirection }
 

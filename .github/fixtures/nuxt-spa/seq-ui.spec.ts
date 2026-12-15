@@ -530,19 +530,80 @@ test.describe('log search', () => {
     expect(searches.map(request => request.postDataJSON().query)).toEqual(['first', 'next', 'first'])
   })
 
+  test('short tables keep loading by the last ID until one empty response', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.route('**/seqapi/v1/limits', route => route.fulfill({ json: { maxSearchLimit: 2 } }))
+    const batches = [['r/a', 'r/b'], ['r/c', 'r/d'], []]
+    await page.route('**/seqapi/v1/search', route => {
+      const ids = batches.shift() ?? []
+      return route.fulfill({ json: { events: ids.map(id => ({ ...event, id, data: { message: id } })) } })
+    })
+    await page.goto('/seq?q=short')
+    await expect.poll(() => searches.length).toBe(3)
+    await expect(page.getByText('Loading more logs…')).toHaveCount(0)
+    await expect(page.getByText(/^r\/[a-d]$/)).toHaveCount(4)
+    expect(searches.map(r => r.postDataJSON().offset_id)).toEqual([undefined, 'r/b', 'r/d'])
+    for (const request of searches) {
+      expect(request.postDataJSON().limit).toBe(2)
+      expect(request.postDataJSON()).not.toHaveProperty('offset')
+      expect(request.postDataJSON()).not.toHaveProperty('withTotal')
+    }
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('a partial tail pauses scrolling and retry replaces only the preview', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.route('**/seqapi/v1/limits', route => route.fulfill({ json: { maxSearchLimit: 2 } }))
+    const row = (id: string) => ({ ...event, id, data: { message: id } })
+    const batches = [
+      { events: [row('saved'), row('boundary')] },
+      { events: [row('preview'), row('partial')], partialResponse: true },
+      { events: [row('replacement')] },
+    ]
+    await page.route('**/seqapi/v1/search', route => route.fulfill({ json: batches.shift() ?? {} }))
+    await page.goto('/seq?q=partial')
+    await expect(page.getByText('Only partial results are available.')).toBeVisible()
+    await page.getByText('preview', { exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Open in new tab' })).toBeVisible()
+    expect(searches).toHaveLength(2)
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.getByText('replacement', { exact: true })).toBeVisible()
+    await expect(page.getByText('preview', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open in new tab' })).toHaveCount(0)
+    await expect(page.getByText('saved', { exact: true })).toHaveCount(1)
+    await expect(page.getByText('Only partial results are available.')).toHaveCount(0)
+    expect(searches.map(r => r.postDataJSON().offset_id)).toEqual([undefined, 'boundary', 'boundary'])
+  })
+
+  test('a server ignoring the cursor cannot start a loop or duplicate rows', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.route('**/seqapi/v1/limits', route => route.fulfill({ json: { maxSearchLimit: 1 } }))
+    await page.route('**/seqapi/v1/search', route => route.fulfill({ json: { events: [event] } }))
+    await page.goto('/seq?q=duplicate')
+    await expect(page.getByText(/repeated logs/)).toBeVisible()
+    await expect(page.getByText('Fixture log', { exact: true })).toHaveCount(1)
+    expect(searches).toHaveLength(2)
+    await page.route('**/seqapi/v1/search', route => route.fulfill({ json: { events: [] } }), { times: 1 })
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.getByText(/repeated logs/)).toHaveCount(0)
+    await expect(page.getByText('Fixture log', { exact: true })).toHaveCount(1)
+    expect(searches.map(r => r.postDataJSON().offset_id)).toEqual([undefined, event.id, event.id])
+  })
+
   test('sorting and retrying a failed next batch keep the applied query and time window', async ({ page }) => {
     const searches = trackSearches(page)
     let fail = true
     await page.route('**/seqapi/v1/limits', route => route.fulfill({ json: { maxSearchLimit: 37 } }))
     await page.route('**/seqapi/v1/search', route => {
-      const { offset, limit } = route.request().postDataJSON()
-      if (offset > 0 && fail) {
+      const { offset_id, limit } = route.request().postDataJSON()
+      const offset = offset_id ? limit : 0
+      if (offset_id && fail) {
         fail = false
         return route.abort('failed')
       }
       const events = Array.from({ length: offset ? 1 : limit }, (_, index) => ({
         ...event,
-        id: String(offset + index),
+        id: 'opaque/' + (offset + index),
         data: { message: `Row ${offset + index}` },
       }))
       return route.fulfill({ json: { events, total: String(limit + 1) } })
@@ -563,7 +624,13 @@ test.describe('log search', () => {
     await expect(page.getByText(`Row ${limit}`, { exact: true })).toBeVisible()
     await expect(editor).toHaveText('draft')
     expect(searches.map(request => request.postDataJSON().limit)).toEqual([37, 37, 37, 37])
-    expect(searches.map(request => request.postDataJSON().offset)).toEqual([0, 0, limit, limit])
+    const cursor = 'opaque/' + (limit - 1)
+    expect(searches.map(request => request.postDataJSON().offset_id)).toEqual([undefined, undefined, cursor, cursor])
+    expect(searches[3].postDataJSON()).toEqual(searches[2].postDataJSON())
+    for (const search of searches) {
+      expect(search.postDataJSON()).not.toHaveProperty('offset')
+      expect(search.postDataJSON()).not.toHaveProperty('withTotal')
+    }
     for (const search of searches.slice(1)) {
       expect(search.postDataJSON()).toMatchObject({ query: 'applied', from, to, order: 'asc' })
     }
@@ -651,18 +718,18 @@ test.describe('log search', () => {
     await expect(page.getByText('No histogram data.')).toBeVisible()
   })
 
-  test('a new run cancels a pending next batch and clears expanded rows and warnings', async ({ page }) => {
+  test('a new run cancels a pending cursor request and clears expanded rows', async ({ page }) => {
     const searches = trackSearches(page)
     await page.route('**/seqapi/v1/search', route => {
-      const { offset, limit, query } = route.request().postDataJSON()
+      const { offset_id, limit, query } = route.request().postDataJSON()
       if (query !== 'first') return route.fallback()
-      if (offset > 0) return
+      if (offset_id) return
       const events = Array.from({ length: limit }, (_, index) => ({
         ...event,
         id: String(index),
         data: { message: `Old row ${index}` },
       }))
-      return route.fulfill({ json: { events, partialResponse: true } })
+      return route.fulfill({ json: { events } })
     })
     await page.goto('/seq?q=first')
     await page.getByText('Old row 0', { exact: true }).click()
@@ -674,10 +741,9 @@ test.describe('log search', () => {
     await page.locator('tbody tr').last().scrollIntoViewIfNeeded()
     const request = await more
     await expect(page.getByText('Loading more logs…')).toBeVisible()
-    await expect(page.getByText('Only partial results are available.')).toBeVisible()
     await expect(page.getByRole('cell', { name: 'Old row 0', exact: true })).toBeAttached()
     const { from, to, limit } = searches[0].postDataJSON()
-    expect(request.postDataJSON()).toMatchObject({ query: 'first', offset: limit, from, to })
+    expect(request.postDataJSON()).toMatchObject({ query: 'first', offset_id: String(limit - 1), from, to })
 
     const cancelled = page.waitForEvent('requestfailed', failed => failed === request)
     await page.getByRole('button', { name: 'Search', exact: true }).click()
@@ -687,7 +753,8 @@ test.describe('log search', () => {
     await expect(page.getByText('Loading more logs…')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Open in new tab' })).toHaveCount(0)
     await expect(page.getByRole('alert')).toHaveCount(0)
-    expect(searches.map(request => request.postDataJSON().offset)).toEqual([0, limit, 0])
+    expect(searches.map(request => request.postDataJSON().offset_id)).toEqual([undefined, String(limit - 1), undefined])
+    for (const search of searches) expect(search.postDataJSON()).not.toHaveProperty('offset')
   })
 
   const ag = (field: string, extra = {}) => encodeURIComponent(JSON.stringify({ field, fn: 'count', ...extra }))
