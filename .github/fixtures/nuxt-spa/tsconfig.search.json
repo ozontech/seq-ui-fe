@@ -10,6 +10,7 @@
     "search-contract.ts",
     "pages/blocks.vue",
     "components/SearchBlock.vue",
+    "components/HostLogPagination.ts",
     "components/HostSearchControls.ts"
   ]
 }

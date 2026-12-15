@@ -187,11 +187,13 @@ export const LogTable = defineComponent({
         <DataGrid
           columns={columns.value}
           data={props.data}
+          getRowId={(log, index) => log._id ? 'event:' + log._id : 'row:' + index}
           initialState={initialState.value}
           isLoading={props.isLoading}
           loadMore={props.loadMore}
           renderExpanded={renderExpanded}
           manualSorting={!!props.setTimeDirection}
+          sorting={props.setTimeDirection && props.timeDirection ? initialState.value.sorting : undefined}
           whenSortingChange={whenSortingChange}
           whenVisibilityChange={visibility => props.whenColumnsChange?.(
             additionalFields.value.filter(name => visibility[name]),

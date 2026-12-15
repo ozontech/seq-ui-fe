@@ -1,6 +1,7 @@
-import { defineComponent } from 'vue'
+import { defineComponent, ref, watch } from 'vue'
 import { Search, X } from 'lucide-vue-next'
 import { Button } from '#seq-ui-kit'
+import LogPagination from '#seq-ui-slots/LogPagination'
 import LogTable from '#seq-ui-slots/LogTable'
 import SearchControls from '#seq-ui-slots/SearchControls'
 import type { LogSearch } from '#seq-ui/composables/search'
@@ -13,6 +14,13 @@ export const MessagesLayout = defineComponent({
   setup(props) {
     const logs = props.search
     const { results } = logs
+    const pagination = results.pagination
+    const panel = ref<HTMLElement>()
+    watch(pagination.displayedPage, (page, previous) => {
+      if (page && previous && panel.value && panel.value.getBoundingClientRect().top < 0) {
+        panel.value.scrollIntoView({ block: 'start' })
+      }
+    }, { flush: 'post' })
 
     function renderContent() {
       const current = logs.run.value
@@ -50,6 +58,22 @@ export const MessagesLayout = defineComponent({
             interval={logs.interval}
             whenEditQuery={logs.editQuery}
           />
+          <div ref={panel}>
+            <LogPagination
+              view={pagination.view.value}
+              displayedPage={pagination.displayedPage.value}
+              pageSize={pagination.pageSize.value}
+              totalPages={pagination.totalPages.value}
+              isChangingPage={pagination.isChangingPage.value}
+              pageError={pagination.pageError.value}
+              setMode={pagination.setMode}
+              goToPage={pagination.goToPage}
+              retry={results.retry}
+            />
+            {logs.hasFixedWindow.value && (
+              <div class="text-sm text-muted-foreground">Showing {current.from} – {current.to} until the next search.</div>
+            )}
+          </div>
           {results.isLoading.value && <div role="status" class="sr-only">Loading logs…</div>}
           {results.phase.value !== 'error' && !(results.warning.value && !results.data.value.length) && (
             <LogTable
@@ -67,7 +91,7 @@ export const MessagesLayout = defineComponent({
               whenEditQuery={logs.editQuery}
             />
           )}
-          {results.warning.value && (
+          {results.warning.value && !pagination.pageError.value && !pagination.isChangingPage.value && (
             <div class="flex items-center gap-3">
               <span role="status">{results.warning.value}</span>
               {!results.loadMoreError.value && (

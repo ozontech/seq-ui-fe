@@ -53,11 +53,12 @@ export type SearchLocation = {
   range: TimeRange
   widgets: WidgetConfig
   results?: ResultLocation
+  preset?: TimeRange
 }
 
 export type SearchNavigation = {
   current: ComputedRef<SearchLocation | undefined>
-  push: (spec: SearchSpec, widgets: WidgetConfig, results?: ResultLocation) => void
-  replaceResults?: (spec: SearchSpec, results: ResultLocation) => void
+  push: (spec: SearchSpec, widgets: WidgetConfig, results?: ResultLocation, preset?: TimeRange) => void
+  replaceResults?: (spec: SearchSpec, results: ResultLocation, preset?: TimeRange) => void
   replaceWidgets: (widgets: WidgetConfig) => void
 }

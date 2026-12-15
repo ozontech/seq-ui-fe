@@ -2,7 +2,7 @@ import { prop } from "#seq-ui/lib/prop-types";
 import { Skeleton, TableBody, TableCell, TableRow } from "#seq-ui-kit";
 import { FlexRender } from "@tanstack/vue-table";
 import type { Cell, Row, RowData, Table } from "@tanstack/vue-table";
-import { defineComponent, ref, type VNode, watch } from "vue";
+import { defineComponent, Fragment, ref, type VNode, watch } from "vue";
 import { addPx } from "../utils";
 import { cn } from "#seq-ui/lib/utils";
 
@@ -109,9 +109,8 @@ export const useDataGridBody = <T extends RowData>() => {
         ].flat()
 
         return (
-          <>
+          <Fragment key={row.id}>
             <TableRow
-              key={row.id}
               data-state={row.getIsSelected() ? 'selected' : undefined}
               whenClick={() => row.toggleExpanded()}
             >
@@ -126,7 +125,7 @@ export const useDataGridBody = <T extends RowData>() => {
                 </TableCell>
               </TableRow>
             )}
-          </>
+          </Fragment>
         )
       }
 

@@ -26,13 +26,14 @@ export const DurationPickerTrigger = defineComponent({
       )
     }
 
-    const renderDate = (duration: Duration) => {
+    const renderDate = (duration: Duration, relativePair = false) => {
       const message = durationToMessage(duration)
       if (!message) {
         return renderAbsolute(duration.date!)
       }
 
       const [last, amount, unit] = message
+      if (relativePair) return <span class="text-base">{amount || '1'} {unit} ago</span>
       return (
         <>
           <span class="text-base text-muted-foreground">{last}</span>{' '}
@@ -42,16 +43,16 @@ export const DurationPickerTrigger = defineComponent({
     }
 
     const durationNotEmpty = (value?: Duration): value is Duration => {
-      return Boolean(value && Object.keys(value).length)
+      return Boolean(value && (value.date || durationToMessage(value)))
     }
 
     const renderInterval = () => (
       <span>
-        {durationNotEmpty(props.from) && renderDate(props.from)}
-        {durationNotEmpty(props.to) && props.from?.date && (
+        {durationNotEmpty(props.from) && renderDate(props.from, durationNotEmpty(props.to))}
+        {durationNotEmpty(props.to) && (
           <>
             <span class="text-base text-muted-foreground"> - </span>
-            {renderDate(props.to)}
+            {renderDate(props.to, true)}
           </>
         )}
       </span>

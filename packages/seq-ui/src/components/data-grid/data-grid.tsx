@@ -35,9 +35,11 @@ export const useDataGrid = <T extends RowData>() => {
     props: {
       data: prop<T[]>().required(),
       columns: prop<ColumnDef<T>[]>().required(),
+      getRowId: prop<(row: T, index: number) => string>().optional(),
       initialState: prop<InitialTableState>().optional(),
       isLoading: prop<boolean>().optional(),
       manualSorting: prop<boolean>().optional(false),
+      sorting: prop<SortingState>().optional(),
       loadMore: prop<() => void>().optional(),
       renderExpanded: prop<(item: T, tableApi: TanstackTable<T>) => VNode>().optional(),
       whenVisibilityChange: prop<(state: VisibilityState) => void>().optional(),
@@ -53,6 +55,7 @@ export const useDataGrid = <T extends RowData>() => {
       const expanded = ref<ExpandedState>(props.initialState?.expanded ?? {})
 
       const whenSortingChange = (updaterOrValue: Updater<SortingState>) => {
+        if (props.sorting) sorting.value = props.sorting
         valueUpdater(updaterOrValue, sorting)
         props.whenSortingChange?.(sorting.value, (state) => sorting.value = state)
       }
@@ -62,6 +65,7 @@ export const useDataGrid = <T extends RowData>() => {
       const tableApi = useVueTable<T>({
         data,
         get columns() { return columns.value },
+        getRowId: props.getRowId,
         columnResizeMode: 'onChange',
         getCoreRowModel: getCoreRowModel(),
         manualSorting: props.manualSorting,
@@ -80,20 +84,23 @@ export const useDataGrid = <T extends RowData>() => {
           get columnSizing() { return columnSizing.value },
           get columnVisibility() { return columnVisibility.value },
           get columnPinning() { return columnPinning.value },
-          get sorting() { return sorting.value },
+          get sorting() { return props.sorting ?? sorting.value },
           get expanded() { return expanded.value },
         }
       })
 
-      // Positional row IDs can be reused when retry replaces a partial tail.
-      // Keep expansions only for rows that are still the same objects.
+      // Appending preserves objects in the confirmed prefix. Replacing a
+      // page or a partial tail must not expand an unrelated event.
       watch(data, (rows, previous) => {
         if (!rows.length || expanded.value === true) {
           expanded.value = {}
           return
         }
-        for (const id of Object.keys(expanded.value)) {
-          if (rows[Number(id)] !== previous[Number(id)]) delete expanded.value[id]
+        const keys = new Set(Object.keys(expanded.value))
+        if (!keys.size) return
+        for (let i = 0; i < previous.length && keys.size; i++) {
+          const id = props.getRowId?.(previous[i], i) ?? String(i)
+          if (keys.delete(id) && previous[i] !== rows[i]) delete expanded.value[id]
         }
       })
 

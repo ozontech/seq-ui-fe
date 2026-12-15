@@ -13,5 +13,6 @@ export type { LogControlsProps as SearchControlsProps } from '#seq-ui/components
 export type { HistogramWidgetProps } from '#seq-ui/components/histogram-widget/histogram-widget'
 export type { AggregationItemProps as AggregationWidgetProps } from '#seq-ui/components/aggregations/aggregation'
 export type { AggregationDrawerProps } from '#seq-ui/components/aggregation-drawer/aggregation-drawer'
+export type { LogPaginationProps } from '#seq-ui/components/log-pagination'
 export type { LogTableProps } from '#seq-ui/components/log-table/log-table'
 export type { LogViewProps } from '#seq-ui/components/log-view/log-view'

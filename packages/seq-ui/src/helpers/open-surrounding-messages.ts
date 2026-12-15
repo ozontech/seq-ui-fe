@@ -30,5 +30,7 @@ export const openSurroundingMessages = (
 		rangetype: 'absolute',
 	}
 
+	delete routeQuery.page
+	delete routeQuery.order
   open(resolveSeqUiUrl({ name: SEQ_UI_ROUTES.search, query: routeQuery }))
 }

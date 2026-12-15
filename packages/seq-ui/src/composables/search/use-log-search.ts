@@ -2,6 +2,7 @@ import { computed, onScopeDispose, ref, shallowRef, toValue, watch, type MaybeRe
 import { isEqual } from 'lodash'
 import { storeToRefs } from 'pinia'
 
+import { firstView } from '#seq-ui/helpers/log-pagination'
 import { searchPageSize } from '#seq-ui/api/search-limits'
 import { getApi } from '#seq-ui/api/client'
 import { useSeqUi } from '#seq-ui/adapters'
@@ -14,10 +15,10 @@ import type { Duration } from '#seq-ui/types/duration'
 import { useAggregations } from '../aggregations'
 import { useInterval } from '../use-interval'
 import { useHistogram } from '../use-histogram'
-import { parseRange, resolveRange, toDuration, toRange } from './range'
+import { parseRange, resolveRange, toDuration, toRange, type TimeRange } from './range'
 import { useLogColumns } from './use-log-columns'
 import { useLogResults } from './use-log-results'
-import type { SearchClient, SearchExecution, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
+import type { ResultLocation, SearchClient, SearchExecution, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
 
 export type LogSearch = ReturnType<typeof useLogSearch>
 
@@ -50,7 +51,12 @@ export function useLogSearch({
   const run = computed(() => active.value?.run ?? null)
   const histogram = useHistogram(active)
   const aggregations = useAggregations(active)
-  const { results, reset, reload } = useLogResults(active, histogram)
+  const { results, reset, reload, show } = useLogResults(active, histogram, changeResults)
+  let selection: ResultLocation = { view: { mode: 'scroll' }, order: 'desc' }
+  // The form may return to a relative preset before the displayed window moves.
+  const preset = shallowRef<TimeRange>()
+  type Intent = { spec: SearchSpec; target: ResultLocation; preset?: TimeRange; launch: boolean }
+  let pending: Intent | undefined
   const waitingForContext = computed(() => !!applied.value && !run.value)
   const widgets = computed<WidgetConfig>(() => ({
     histogram: histogram.visible.value,
@@ -97,7 +103,15 @@ export function useLogSearch({
     lifetime = new AbortController()
     const client = getClient()
     active.value = { run: snapshot, client, pageSize: searchPageSize(client, key), signal: lifetime.signal }
-    void reload()
+    if (selection.view.mode === 'pages') {
+      const range = { from: snapshot.from, to: snapshot.to }
+      setPicker(range)
+      if (typeof spec.range.from === 'number') {
+        preset.value = spec.range
+        navigation?.replaceResults?.({ expression: spec.expression, range }, selection, preset.value)
+      }
+    }
+    void reload(selection)
     void aggregations.controls.fetchAggregations()
   }
 
@@ -122,23 +136,84 @@ export function useLogSearch({
     () => useSeqUi().http,
   ], () => {
     contextId++
-    restart(applied.value)
+    pending = undefined
+    if (run.value && (selection.view.mode === 'pages' || preset.value)) {
+      const { from, to, requestQuery } = run.value
+      preset.value = undefined
+      setPicker({ from, to })
+      apply({ expression: requestQuery, range: { from, to } })
+    } else restart(applied.value)
   })
 
-  function submitSpec({ expression, range }: SearchSpec) {
-    if (disposed) return
-    setQuery(expression)
-    const spec = { expression, range: parseRange(String(range.from), String(range.to)) }
-    // A changed URL starts the search only after navigation succeeds.
-    if (navigation && !isEqual(spec, applied.value)) {
-      return navigation.push(spec, widgets.value)
+  function setPicker(range: TimeRange) {
+    picker.setInterval(toDuration(range.from), toDuration(range.to))
+  }
+
+  function commit({ spec, target, preset: saved, launch }: Intent) {
+    selection = target
+    preset.value = saved
+    setPicker(target.view.mode === 'scroll' && saved ? saved : spec.range)
+    if (launch) apply(spec)
+    else void show(target)
+  }
+
+  function navigate(intent: Intent, push: boolean) {
+    const { spec, target, preset: saved } = intent
+    const current = navigation?.current.value
+    if (!navigation || (!push && !navigation.replaceResults) ||
+      (current?.expression === spec.expression && isEqual(current.range, spec.range)
+        && (!navigation.replaceResults || isEqual(current.results, target)))) {
+      pending = undefined
+      commit(intent)
+      return
     }
-    picker.setInterval(toDuration(spec.range.from), toDuration(spec.range.to))
-    apply(spec)
+    // A canceled or redirected navigation must never consume the next change.
+    pending = intent
+    const transition: unknown = push
+      ? navigation.push(spec, widgets.value, target, saved)
+      : navigation.replaceResults?.(spec, target, saved)
+    if (transition instanceof Promise) {
+      const clear = () => { if (pending === intent) pending = undefined }
+      void transition.then(clear, clear)
+    }
+  }
+
+  function changeResults(target: ResultLocation) {
+    const current = run.value
+    if (!current || disposed) return
+    const fixed = selection.view.mode === 'pages' || target.view.mode === 'pages' || !!preset.value
+    const range = fixed ? { from: current.from, to: current.to } : current.spec.range
+    const saved = preset.value ?? (fixed && typeof current.spec.range.from === 'number' ? current.spec.range : undefined)
+    navigate({ spec: { expression: current.requestQuery, range }, target, preset: saved, launch: false }, false)
+  }
+
+  function submit(spec: SearchSpec, fromEditor: boolean) {
+    if (disposed) return
+    setQuery(spec.expression)
+    const pages = selection.view.mode === 'pages'
+    const target = { view: firstView(selection.view.mode), order: selection.order }
+    let saved: TimeRange | undefined
+    if (pages) {
+      if (fromEditor) saved = preset.value
+      else if (typeof spec.range.from === 'number') {
+        saved = spec.range
+        spec = { ...spec, range: resolveRange(spec.range, now()) }
+      }
+    }
+    const previous = run.value
+    const sameRange = pages && previous
+      ? isEqual(spec.range, { from: previous.from, to: previous.to })
+      : isEqual(spec.range, preset.value ?? applied.value?.range)
+    const push = spec.expression !== applied.value?.expression || !sameRange
+    navigate({ spec, target, preset: saved, launch: true }, push)
+  }
+
+  function submitSpec({ expression, range }: SearchSpec) {
+    submit({ expression, range: parseRange(String(range.from), String(range.to)) }, false)
   }
 
   function submitSearch(expression = draft.value) {
-    return submitSpec({ expression, range: toRange(picker.from.value, picker.to.value) })
+    submit({ expression, range: toRange(picker.from.value, picker.to.value) }, true)
   }
 
   const interval = {
@@ -155,18 +230,43 @@ export function useLogSearch({
 
   if (navigation) {
     watch(navigation.current, (next, previous) => {
-      if (!next || isEqual(next, previous)) return
+      if (!next) {
+        pending = undefined
+        return
+      }
+      if (isEqual(next, previous)) return
       const { expression, range, widgets: config } = next
-      const newSearch = expression !== previous?.expression || !isEqual(range, previous?.range)
-      const newAggregations = !isEqual(config.aggregations, widgets.value.aggregations)
-      if (newAggregations) void aggregations.setAggregations(config.aggregations, !newSearch)
-      if (newSearch) {
-        histogram.visible.value = config.histogram
+      const expected = pending
+      pending = undefined
+      const matches = expected && expected.spec.expression === expression && isEqual(expected.spec.range, range)
+        && (!navigation.replaceResults || isEqual(expected.target, next.results))
+      const target = next.results ?? { view: { mode: 'scroll' }, order: selection.order }
+      const current = run.value
+      const canonical = current && current.requestQuery === expression &&
+        isEqual(range, { from: current.from, to: current.to })
+      const newSearch = matches ? expected.launch : expression !== previous?.expression ||
+        (!isEqual(range, previous?.range) && !canonical)
+      if (!isEqual(config.aggregations, widgets.value.aggregations)) {
+        void aggregations.setAggregations(config.aggregations, !newSearch)
+      }
+      if (newSearch) histogram.visible.value = config.histogram
+      else histogram.controls.changeVisibility(config.histogram)
+      if (matches) {
+        commit(expected)
+      } else if (newSearch) {
+        selection = target
+        preset.value = next.preset
         setQuery(expression ?? '')
-        picker.setInterval(toDuration(range.from), toDuration(range.to))
+        setPicker(target.view.mode === 'scroll' && preset.value ? preset.value : range)
         apply(expression === null ? null : { expression, range })
-      } else {
-        histogram.controls.changeVisibility(config.histogram)
+      } else if (expression !== null && next.results && !isEqual(next.results, selection)) {
+        if (target.view.mode === 'pages' && typeof range.from === 'number' && current) {
+          const spec = { expression, range: { from: current.from, to: current.to } }
+          commit({ spec, target, preset: range, launch: false })
+          navigation.replaceResults?.(spec, target, range)
+        } else {
+          commit({ spec: { expression, range }, target, preset: next.preset, launch: false })
+        }
       }
     }, { immediate: true })
 
@@ -182,6 +282,7 @@ export function useLogSearch({
     keywords, functions, pinned, columns, interval, widgets, results,
     draft: computed(() => draft.value),
     applied: computed(() => applied.value),
+    hasFixedWindow: computed(() => !!preset.value && results.pagination.view.value.mode === 'scroll'),
     run, waitingForContext, setQuery, editQuery, submitSearch, submitSpec,
     histogram: histogram.controls,
     aggregations: aggregations.controls,

@@ -5,6 +5,7 @@ export const SLOT_NAMES = [
 	'HistogramWidget',
 	'AggregationWidget',
 	'AggregationDrawer',
+	'LogPagination',
 	'LogTable',
 	'LogView',
 ] as const

@@ -49,7 +49,7 @@ test('search expands a log and opens its permalink under the host prefix', async
 })
 
 test('surrounding a log without a service executes an empty query under the host prefix', async ({ page }) => {
-  await page.goto('/seq/logs/event-1?env=test')
+  await page.goto('/seq/logs/event-1?env=test&page=8&order=asc')
   await page.getByText('Show surrounding messages', { exact: true }).click()
   const popup = page.waitForEvent('popup')
   await page.getByText('5 seconds', { exact: true }).click()
@@ -57,6 +57,8 @@ test('surrounding a log without a service executes an empty query under the host
   await expect(logs.getByText('Fixture log', { exact: true })).toBeVisible()
   const url = new URL(logs.url())
   expect(url.pathname).toBe('/seq')
+  expect(url.searchParams.has('page')).toBe(false)
+  expect(url.searchParams.has('order')).toBe(false)
   expect(Object.fromEntries(url.searchParams)).toMatchObject({
     env: 'test', q: '', from: '2026-01-01T09:59:55.000Z', to: '2026-01-01T10:00:05.000Z',
   })
@@ -213,6 +215,7 @@ test('a host can reorder and dispose independent searches without sharing drafts
   const gamma = page.getByRole('region', { name: 'gamma' })
   await expect(alpha.getByText('row alpha OR beta')).toBeVisible()
   await expect(gamma.getByText('row gamma')).toBeVisible()
+  await expect(page.locator('[data-host-pagination="scroll"]')).toHaveCount(2)
   expect(limits).toBe(1)
   expect(calls.map(call => call.postDataJSON().limit)).toEqual([37, 37])
   const durations = calls.map(call => {
@@ -528,6 +531,141 @@ test.describe('log search', () => {
     await expect(editor).toHaveText('first')
     await expect(plot).toBeVisible()
     expect(searches.map(request => request.postDataJSON().query)).toEqual(['first', 'next', 'first'])
+  })
+
+  async function pagedLogs(page: Page) {
+    const calls = trackSearches(page)
+    await page.route('**/seqapi/v1/limits', route => route.fulfill({ json: { maxSearchLimit: 2 } }))
+    await page.route('**/seqapi/v1/search', route => {
+      const { offset, limit, query, withTotal } = route.request().postDataJSON()
+      const count = offset === undefined ? 1 : Math.max(0, Math.min(limit, 9 - offset))
+      const events = Array.from({ length: count }, (_, i) => ({
+        ...event, id: 'id-' + (i + (offset ?? 0)),
+        data: { message: query + ' row ' + (i + (offset ?? 0)) },
+      }))
+      return route.fulfill({ json: { events, total: withTotal ? '9' : undefined } })
+    })
+    return calls
+  }
+
+  test('pages freeze the applied window, preserve drafts and replace only the current history entry', async ({ page }) => {
+    const calls = await pagedLogs(page)
+    await page.goto('/seq?q=A&from=900&to=60&env=test&histogram=true#keep')
+    const editor = page.locator('.cm-content')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await expect(page.getByText('A row 0')).toBeVisible()
+    const { from, to } = calls[0].postDataJSON()
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('B')
+    await button('Use pages').click()
+    await expect(button('Page 1')).toHaveAttribute('aria-current', 'page')
+    await button('Next page').click()
+    await expect(page.getByText('A row 2')).toBeVisible()
+    const jump = page.getByRole('textbox', { name: 'Go to page' })
+    await jump.fill('3x')
+    await jump.press('Enter')
+    await expect(jump).toHaveAttribute('aria-invalid', 'true')
+    await jump.fill('4')
+    await jump.press('Enter')
+    await expect(page.getByText('A row 6')).toBeVisible()
+    await expect(editor).toHaveText('B')
+    const url = new URL(page.url())
+    expect(url.hash).toBe('#keep')
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      q: 'A', from, to, page: '4', order: 'desc', env: 'test', histogram: 'true',
+    })
+    expect(calls.map(r => r.postDataJSON().offset)).toEqual([undefined, 0, 2, 6])
+    for (const [i, request] of calls.slice(1).entries()) {
+      expect(request.postDataJSON()).toMatchObject({ query: 'A', from, to, limit: 2, withTotal: i === 0 })
+      expect(request.postDataJSON()).not.toHaveProperty('histogram')
+      expect(request.postDataJSON()).not.toHaveProperty('offset_id')
+    }
+    await editor.press('Enter')
+    await expect(page.getByText('B row 0')).toBeVisible()
+    expect(calls[4].postDataJSON()).toMatchObject({ query: 'B', from, to, offset: 0, withTotal: true })
+    await button('Page 3').click()
+    await expect(page.getByText('B row 4')).toBeVisible()
+    await page.goBack()
+    await expect(page.getByText('A row 6')).toBeVisible()
+    await expect(editor).toHaveText('A')
+    await page.goForward()
+    await expect(page.getByText('B row 4')).toBeVisible()
+    await button('Use scrolling').click()
+    await expect(page.getByText('until the next search.', { exact: false })).toBeVisible()
+    await expect(page.getByText('B row 0')).toBeVisible()
+    expect(calls.at(-1)!.postDataJSON()).toMatchObject({ query: 'B', from, to })
+    expect(new URL(page.url()).searchParams.has('page')).toBe(false)
+    await editor.press('Enter')
+    await expect.poll(() => calls.length).toBe(10)
+    const refreshed = calls[9].postDataJSON()
+    expect(refreshed.from).not.toBe(from)
+    expect(Date.parse(refreshed.to) - Date.parse(refreshed.from)).toBe(840000)
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ from: '900', to: '60' })
+    await page.goBack()
+    await expect(page.getByText('A row 6')).toBeVisible()
+    expect(calls).toHaveLength(11)
+  })
+
+  test('a direct page loads once, keeps the displayed page on failure and retries the same target', async ({ page }) => {
+    const calls = await pagedLogs(page)
+    await page.goto('/seq?q=logs&page=2&order=asc')
+    await expect(page.getByText('logs row 2')).toBeVisible()
+    expect(calls).toHaveLength(1)
+    const { from, to } = calls[0].postDataJSON()
+    expect(calls[0].postDataJSON()).toMatchObject({ order: 'asc', offset: 2, withTotal: true })
+    await expect(page).toHaveURL(url => url.searchParams.get('from') === from)
+    await page.route('**/seqapi/v1/search', route => route.abort('failed'), { times: 1 })
+    await page.getByRole('button', { name: 'Page 3' }).click()
+    await expect(page.getByRole('alert')).toContainText('Could not load page 3. Showing page 2.')
+    await expect(page.getByText('logs row 2')).toBeVisible()
+    await expect(page).toHaveURL(url => url.searchParams.get('page') === '3')
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.getByText('logs row 4')).toBeVisible()
+    expect(calls[2].postDataJSON()).toEqual(calls[1].postDataJSON())
+    await page.locator('thead svg.cursor-pointer').first().click()
+    await expect(page.getByText('logs row 0')).toBeVisible()
+    expect(calls[3].postDataJSON()).toMatchObject({ order: 'desc', from, to, offset: 0, withTotal: false })
+    await expect(page).toHaveURL(url => url.searchParams.get('order') === 'desc' && url.searchParams.get('page') === '1')
+    await page.getByRole('button', { name: 'Page 3' }).click()
+    await expect(page.getByText('logs row 4')).toBeVisible()
+    await page.locator('.cm-content').press('Enter')
+    await expect.poll(() => calls.length).toBe(6)
+    expect(calls[5].postDataJSON()).toMatchObject({ from, to, offset: 0, withTotal: true })
+  })
+
+  test('a partial page keeps its rows and offers a recount without guessing the last page', async ({ page }) => {
+    const calls = await pagedLogs(page)
+    await page.route('**/seqapi/v1/search', route => route.fulfill({
+      json: { events: [event], partialResponse: true, total: '9' },
+    }), { times: 1 })
+    await page.goto('/seq?q=logs&page=2')
+    await expect(page.getByText('Fixture log', { exact: true })).toBeVisible()
+    await expect(page.getByText('Only partial results are available.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next page' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.getByRole('button', { name: 'Page 2' })).toHaveAttribute('aria-current', 'page')
+    expect(calls.map(r => r.postDataJSON().withTotal)).toEqual([true, true])
+    await page.getByText('logs row 2', { exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Open in new tab' })).toBeVisible()
+    await page.getByRole('button', { name: 'Next page' }).click()
+    await expect(page.getByText('logs row 4', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open in new tab' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Next page' })).toBeFocused()
+  })
+
+  test('invalid and out-of-range pages do not trigger intermediate page requests', async ({ page }) => {
+    const calls = await pagedLogs(page)
+    await page.goto('/seq?page=3')
+    await expect(page.getByRole('heading', { name: start })).toBeVisible()
+    expect(calls).toHaveLength(0)
+    await page.goto('/seq?q=test&page=3x&env=prod#keep')
+    await expect(page.getByText('test row 0')).toBeVisible()
+    await expect(page).toHaveURL(url => !url.searchParams.has('page') && url.hash === '#keep')
+    await page.goto('/seq?q=test&page=10')
+    await expect(page.getByText(/outside the results/)).toBeVisible()
+    await page.getByRole('button', { name: 'Go to page 5' }).click()
+    await expect(page.getByText('test row 8')).toBeVisible()
+    expect(calls.map(r => r.postDataJSON().offset)).toEqual([undefined, 18, 8])
   })
 
   test('short tables keep loading by the last ID until one empty response', async ({ page }) => {
