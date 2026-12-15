@@ -5,7 +5,7 @@ import type { Log } from "#seq-ui/types/messages";
 import { prop } from "#seq-ui/lib/prop-types";
 import { copyToClipboard } from "#seq-ui/helpers/clipboard";
 import { useSeqUi } from "#seq-ui/adapters";
-import { LogFieldValue } from "#seq-ui-slots";
+import LogFieldValue from "#seq-ui-slots/LogFieldValue";
 
 import styles from './log-field.module.css'
 

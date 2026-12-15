@@ -1,7 +1,7 @@
 import { defineComponent, computed } from 'vue'
 import { prop } from '#seq-ui/lib/prop-types'
 
-import { AggregationWidget } from '#seq-ui-slots'
+import AggregationWidget from '#seq-ui-slots/AggregationWidget'
 import styles from './list.module.css'
 
 import type { Aggregation, PickedAggregationKeys, SaveAggregationBody } from '#seq-ui/types/aggregations'

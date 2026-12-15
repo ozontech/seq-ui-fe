@@ -38,7 +38,12 @@ const CHART_COLORS = {
   LABEL: "black",
   LOADER: "#005BFF"
 };
-const s = 1, m = s * 60, h = m * 60, d = h * 24, mo = d * 30, y = d * 365;
+const s = 1;
+const m = s * 60;
+const h = m * 60;
+const d = h * 24;
+const mo = d * 30;
+const y = d * 365;
 const TIME_INCREASES = [
   // minute divisors (# of secs)
   s,

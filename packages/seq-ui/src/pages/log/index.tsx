@@ -6,7 +6,8 @@ import { useAsyncState } from '@vueuse/core'
 import { useTokensStore } from '#seq-ui/stores/tokens'
 import { useProfileStore } from '#seq-ui/stores/profile'
 import { useBlock } from '#seq-ui/composables/block'
-import { LogView, NotFound } from '#seq-ui-slots'
+import LogView from '#seq-ui-slots/LogView'
+import NotFound from '#seq-ui-slots/NotFound'
 
 export default defineComponent({
   name: 'LogPage',

@@ -5,7 +5,7 @@ import type { AggregationsState } from "#seq-ui/composables/aggregations";
 import type { HistogramState } from "#seq-ui/composables/use-histogram";
 import type { IntervalState } from "#seq-ui/composables/use-interval";
 
-import { HistogramWidget } from "#seq-ui-slots";
+import HistogramWidget from "#seq-ui-slots/HistogramWidget";
 import { getClosestPrettyTime } from "#seq-ui/helpers/closest-pretty-time";
 import { AggregationList } from "#seq-ui/components/aggregations/list";
 import { useTokensStore } from "#seq-ui/stores/tokens";

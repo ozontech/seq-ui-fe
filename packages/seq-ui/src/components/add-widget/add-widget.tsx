@@ -13,7 +13,7 @@ import type { SeqapiV1AggregationFuncDto } from "#seq-ui/api/generated/seq-ui-se
 import type { AggregationsState } from "#seq-ui/composables/aggregations";
 import type { HistogramState } from "#seq-ui/composables/use-histogram";
 
-import { AggregationDrawer } from "#seq-ui-slots";
+import AggregationDrawer from "#seq-ui-slots/AggregationDrawer";
 
 const props = {
   histogram: prop<HistogramState>().required(),

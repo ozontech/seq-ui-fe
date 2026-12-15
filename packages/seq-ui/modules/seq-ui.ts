@@ -13,7 +13,7 @@ import {
 
 import { SEQ_UI_ROUTES } from '../src/routes'
 
-import { SLOT_DEFAULTS, type SlotName } from '../src/slots/defaults'
+import { SLOT_NAMES, type SlotName } from '../src/slots/defaults'
 
 export interface ModuleOptions {
 	/** Путь, под которым живут страницы seq-ui: `/` в standalone, например `/seq` в хосте */
@@ -70,27 +70,31 @@ export default defineNuxtModule<ModuleOptions>({
 		nuxt.options.alias['#seq-ui'] = resolve('../src')
 		nuxt.options.alias['#seq-ui-kit'] = options.ui ? resolveHostPath(options.ui) : resolve('../src/ui')
 
-		// Слот хоста — его default export, иначе дефолтная реализация из ядра
-		const slotExport = (name: SlotName) => {
+		// Отдельный модуль на слот: компоненты ядра могут использовать другие слоты без цикла через общий индекс.
+		const slotsDir = 'seq-ui/slots'
+		for (const name of SLOT_NAMES) {
 			const custom = options.slots?.[name]
-			if (custom) {
-				return `export { default as ${name} } from ${JSON.stringify(resolveHostPath(custom))}`
-			}
-			const { file, name: exportName } = SLOT_DEFAULTS[name]
-			return `export { ${exportName} as ${name} } from ${JSON.stringify(resolve(`../src/${file}`))}`
+			const source = custom ? resolveHostPath(custom) : resolve(`../src/slots/${name}`)
+			addTemplate({
+				filename: `${slotsDir}/${name}.ts`,
+				write: true,
+				getContents: () => `export { default } from ${JSON.stringify(source)}\n`,
+			})
 		}
-		const slotNames = Object.keys(SLOT_DEFAULTS) as SlotName[]
-		const slots = addTemplate({
-			filename: 'seq-ui/slots.mjs',
-			write: true,
-			getContents: () => slotNames.map(slotExport).join('\n'),
-		})
 		addTemplate({
-			filename: 'seq-ui/slots.d.ts',
+			filename: `${slotsDir}/index.ts`,
 			write: true,
-			getContents: () => `export * from ${JSON.stringify(resolve('../src/slots'))}\n`,
+			getContents: () => [
+				...SLOT_NAMES.map((name) => `export { default as ${name} } from './${name}'`),
+				`export type * from ${JSON.stringify(resolve('../src/slots/types'))}`,
+			].join('\n'),
 		})
-		nuxt.options.alias['#seq-ui-slots'] = slots.dst
+		nuxt.options.alias['#seq-ui-slots'] = resolve(nuxt.options.buildDir, slotsDir)
+		nuxt.hook('prepare:types', ({ tsConfig }) => {
+			tsConfig.compilerOptions ||= {}
+			tsConfig.compilerOptions.paths ||= {}
+			tsConfig.compilerOptions.paths['#seq-ui-slots/*'] = [`./${slotsDir}/*`]
+		})
 
 		// runtimeConfig хоста (и NUXT_PUBLIC_SEQ_UI_API_URL) приоритетнее опции модуля
 		nuxt.options.runtimeConfig.public.seqUi = {

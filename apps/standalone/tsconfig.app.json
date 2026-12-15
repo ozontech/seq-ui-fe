@@ -10,7 +10,8 @@
       "~/*": ["./src/*"],
       "#seq-ui/*": ["./node_modules/@ozontech/seq-ui/src/*", "../../node_modules/@ozontech/seq-ui/src/*"],
       "#seq-ui-kit": ["./node_modules/@ozontech/seq-ui/src/ui", "../../node_modules/@ozontech/seq-ui/src/ui"],
-      "#seq-ui-slots": ["./node_modules/@ozontech/seq-ui/src/slots", "../../node_modules/@ozontech/seq-ui/src/slots"]
+      "#seq-ui-slots": ["./node_modules/@ozontech/seq-ui/src/slots", "../../node_modules/@ozontech/seq-ui/src/slots"],
+      "#seq-ui-slots/*": ["./node_modules/@ozontech/seq-ui/src/slots/*", "../../node_modules/@ozontech/seq-ui/src/slots/*"]
     },
     "jsx": "preserve",
     "jsxImportSource": "vue",

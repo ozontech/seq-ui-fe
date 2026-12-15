@@ -33,6 +33,17 @@ jobs:
           VERSION=$(node -p "require('./packages/seq-ui/package.json').version")
           test "v$VERSION" = "${{ github.ref_name }}" || { echo "Tag ${{ github.ref_name }} != package version $VERSION"; exit 1; }
 
+      - name: Test the packed layer in a Nuxt 3 SPA
+        run: |
+          HOST_DIR=$(mktemp -d)
+          PACK_FILE=$(npm pack -w packages/seq-ui --pack-destination "$HOST_DIR" --silent)
+          cp -R .github/fixtures/nuxt-spa/. "$HOST_DIR"
+          cd "$HOST_DIR"
+          npm install "./$PACK_FILE"
+          npm run build
+          npx playwright install --with-deps chromium
+          npm test
+
       - name: Publish @ozontech/seq-ui
         run: npm publish -w packages/seq-ui --provenance --access public
         env:

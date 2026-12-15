@@ -16,7 +16,8 @@
     "paths": {
       "#seq-ui/*": ["./src/*"],
       "#seq-ui-kit": ["./src/ui"],
-      "#seq-ui-slots": ["./src/slots"]
+      "#seq-ui-slots": ["./src/slots"],
+      "#seq-ui-slots/*": ["./src/slots/*"]
     }
   },
   "include": ["src/**/*", "modules/**/*", "nuxt.config.ts"]

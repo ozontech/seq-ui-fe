@@ -1,5 +1,6 @@
 import { defineComponent } from 'vue'
-import { LogTable, SearchControls } from '#seq-ui-slots'
+import LogTable from '#seq-ui-slots/LogTable'
+import SearchControls from '#seq-ui-slots/SearchControls'
 import { useLogs } from '#seq-ui/composables/use-logs'
 import { LogWidgets } from '#seq-ui/components/log-widgets/log-widgets'
 

@@ -8,7 +8,7 @@ import { format } from "date-fns-tz";
 
 import { useDataGrid, useDataGridColumnSettings } from "../data-grid";
 import type { SortDirection } from "#seq-ui/types/shared";
-import { LogView } from "#seq-ui-slots";
+import LogView from "#seq-ui-slots/LogView";
 
 
 export const logTableProps = {
