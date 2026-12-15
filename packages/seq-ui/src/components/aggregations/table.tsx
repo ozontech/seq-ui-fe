@@ -1,4 +1,4 @@
-import { computed, defineComponent, ref, watch } from 'vue'
+import { computed, defineComponent, onScopeDispose, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import { prop } from '#seq-ui/lib/prop-types'
 import { useVirtualizer } from '@tanstack/vue-virtual'
@@ -51,7 +51,9 @@ export const AggregationTable = defineComponent({
 
 		const updatedAtText = ref(formatDuration(updateTime.value, timezone.value))
 
-		setAnimationInterval(30_001, new AbortController().signal, () => {
+		const timer = new AbortController()
+		onScopeDispose(() => timer.abort())
+		setAnimationInterval(30_001, timer.signal, () => {
 			updatedAtText.value = formatDuration(updateTime.value, timezone.value)
 		})
 

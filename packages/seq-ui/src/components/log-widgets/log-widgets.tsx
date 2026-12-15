@@ -44,11 +44,6 @@ export const LogWidgets = defineComponent({
       }
     })
 
-    const intervalParams = computed(() => {
-      const { from, to } = props.interval.toDates()
-      return { from: { date: new Date(from) }, to: { date: new Date(to) } }
-    })
-
     const options = computed(() => {
       return keywords.value.map(({ name = '' }) => ({
         value: name,
@@ -76,24 +71,18 @@ export const LogWidgets = defineComponent({
               timeParams={timeParams.value}
               total={total.value}
               isLoading={props.histogram.isLoading.value}
+              error={props.histogram.error.value}
+              whenRefresh={props.histogram.fetchHistogram}
               whenZoom={handleZoom}
               whenClose={() => props.histogram.changeVisibility(false)}
             />
           )
         }
         <AggregationList
-          error={props.aggregations.error.value}
-          aggregations={props.aggregations.aggregations.value}
-          data={props.aggregations.aggregationsData.value}
+          state={props.aggregations}
           options={options.value}
           fnOptions={fnOptions.value}
-          intervalParams={intervalParams.value}
           whenIntervalChange={({ from, to }) => props.interval.setInterval({ date: from }, { date: to })}
-          whenSetAggregationEditIndex={props.aggregations.setAggregationEditIndex}
-          whenChangeOrder={props.aggregations.changeOrder}
-          whenUpdate={props.aggregations.updateAggregation}
-          whenSave={props.aggregations.saveAggregation}
-          whenDelete={props.aggregations.deleteAggregation}
         />
       </>
     )

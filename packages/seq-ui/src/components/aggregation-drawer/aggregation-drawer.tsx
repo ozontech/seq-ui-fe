@@ -10,7 +10,7 @@ import {
   DrawerTitle,
 } from "#seq-ui-kit";
 import { computed, defineComponent, ref, watch } from "vue";
-import type { ExtractPublicPropTypes } from "vue";
+import type { ExtractPublicPropTypes, VNode } from "vue";
 import type { AggregationForm } from "./types";
 import {
   getAggregationForm,
@@ -30,6 +30,9 @@ export const aggregationDrawerProps = {
   isQueryChangeable: prop<boolean>().optional(false),
   isEditing: prop<boolean>().optional(),
   whenOpenChange: prop<(value: boolean) => void>().required(),
+  whenPreview: prop<(args: SaveAggregationBody) => void>().optional(),
+  whenClearPreview: prop<() => void>().optional(),
+  renderPreview: prop<() => VNode>().optional(),
   whenSave: prop<(args: SaveAggregationBody) => void>().required(),
 }
 
@@ -64,23 +67,28 @@ export const AggregationDrawer = defineComponent({
     })
 
     const whenChangeForm = (state: AggregationForm) => {
+      props.whenClearPreview?.()
       form.value = state
     }
 
-    const whenSubmit = () => {
+    const submit = (preview: boolean) => {
       submitted.value = true
       if (invalid.value) {
         return
       }
 
-      props.whenSave(getAggregation(form.value, props.index))
+      const value = getAggregation(form.value, props.index)
+      if (preview) return props.whenPreview?.(value)
+      props.whenSave(value)
       props.whenOpenChange(false)
     }
+
+    const whenSubmit = () => submit(false)
 
     const renderHeader = () => (
       <DrawerHeader>
         <DrawerTitle>{props.isEditing ? 'Edit' : 'Create'} aggregation</DrawerTitle>
-        <DrawerDescription>{props.isEditing ? 'Edit' : 'Fill'} necessary fields for aggregation entity.</DrawerDescription>
+        <DrawerDescription>Choose how to group and display log data.</DrawerDescription>
       </DrawerHeader>
     )
 
@@ -100,6 +108,9 @@ export const AggregationDrawer = defineComponent({
 
     const renderFooter = () => (
       <DrawerFooter class="flex-row">
+        {props.whenPreview && (
+          <Button variant="outline" whenClick={() => submit(true)}>Preview</Button>
+        )}
         <Button
           whenClick={whenSubmit}
         >
@@ -120,9 +131,10 @@ export const AggregationDrawer = defineComponent({
         open={props.open}
         whenOpenChange={props.whenOpenChange}
       >
-        <DrawerContent class="w-[650px] mx-[auto]">
+        <DrawerContent class="w-[650px] max-w-full mx-[auto] max-h-[90vh] overflow-y-auto">
           {renderHeader()}
           {renderContent()}
+          {props.renderPreview?.()}
           {renderFooter()}
         </DrawerContent>
       </Drawer>

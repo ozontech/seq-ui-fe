@@ -1,338 +1,195 @@
-import { ref, computed, toRaw } from 'vue'
-import { sub } from 'date-fns'
-import { chunk } from 'lodash'
-import { is } from 'ramda'
+import { computed, ref, shallowRef } from 'vue'
+import { isEqual } from 'lodash'
 
-import type { Aggregation, GroupedAggregations, SaveAggregationBody } from '#seq-ui/types/aggregations'
-import { addRequestDelay } from '#seq-ui/helpers/add-request-delay'
 import { SeqapiV1AggregationFuncDto } from '#seq-ui/api/generated/seq-ui-server'
-import { isEmptyDuration } from '#seq-ui/helpers/duration'
-import type { Duration } from '#seq-ui/types/duration'
-import type { ActiveSearch, SearchExecution } from './search/search-state'
-import { getClosestPrettyTime } from '#seq-ui/helpers/closest-pretty-time'
-import { LINEAR_CHART_POINTS_LIMIT } from '#seq-ui/constants/search'
-
-const defaultFn = () => SeqapiV1AggregationFuncDto.AfCount
-export type NoDataAg = Omit<Aggregation, 'data'>
-type AgData = Aggregation['data']
+import type {
+  Aggregation, AggregationConfig, AggregationEntry, AggregationView, SaveAggregationBody,
+} from '#seq-ui/types/aggregations'
+import type { ActiveSearch } from './search/search-state'
+import { aggregationConfig } from './search/widget-config'
+import { useAggregationResults } from './search/use-aggregation-results'
 
 export type AggregationsState = ReturnType<typeof useAggregations>
 
+function sameRequest(a: AggregationConfig, b: AggregationConfig) {
+  const request = (config: AggregationConfig) => ({
+    field: config.field,
+    fn: config.fn,
+    groupBy: config.groupBy,
+    quantiles: config.fn === SeqapiV1AggregationFuncDto.AfQuantile ? config.quantiles : undefined,
+    query: config.query,
+    from: config.from,
+    to: config.to,
+    timeseries: config.showType === 'linear-chart',
+  })
+  return isEqual(request(a), request(b))
+}
+
 export const useAggregations = (active: ActiveSearch) => {
-	const aggregations = ref<NoDataAg[]>([])
+  const entries = shallowRef<AggregationEntry[]>([])
+  const { results, load, remove, clear, enabled } = useAggregationResults(active)
+  const aggregationFns = Object.values(SeqapiV1AggregationFuncDto)
+  const limit = ref(5)
+  let nextId = 0
 
-	const filteredAggregations = computed(() => {
-		return aggregations.value.filter((ag) => ag && ag.fn && (ag.field || ag.groupBy))
-	})
+  const aggregations = computed(() => entries.value.map(({ config }) => config))
+  const widgets = computed<AggregationView[]>(() => entries.value.map(entry => ({
+    ...entry, result: results.get(entry.id),
+  })))
 
-	const error = ref<Record<number, string | undefined> | null>(null)
+  // Expose the original index-based slot API as projections of the keyed state.
+  const aggregationsData = computed(() => widgets.value.map(widget => widget.result?.data))
+  const error = computed(() => {
+    const errors: Record<number, string> = {}
+    widgets.value.forEach(({ result }, index) => {
+      if (result?.error) errors[index] = result.error
+    })
+    return Object.keys(errors).length ? errors : null
+  })
+  const hasErrors = computed(() => !!error.value)
+  const editingId = ref<string>()
+  const creating = ref(false)
+  const aggregationEditIndex = computed(() => entries.value.findIndex(entry => entry.id === editingId.value))
+  const previewEntry = shallowRef<AggregationEntry>()
+  const preview = computed(() => previewEntry.value && ({
+    ...previewEntry.value, result: results.get(previewEntry.value.id),
+  }))
 
-	const aggregationsData = ref<AgData[]>([])
-	const aggregationFns = Object.values(SeqapiV1AggregationFuncDto)
-	const limit = ref(5)
-	const isErrorFromPreview = ref(false)
-	const aggregationEditIndex = ref(-1)
-	const blockIndex = ref(0)
+  function clearPreview() {
+    if (previewEntry.value) remove(previewEntry.value.id)
+    previewEntry.value = undefined
+  }
 
-	const hasErrors = computed(() => (
-    !isErrorFromPreview.value &&
-    error.value !== null &&
-    Object.values(error.value).some((item) => is(String, item))
-  ))
+  function setAggregationEditIndex(index: number) {
+    clearPreview()
+    creating.value = false
+    editingId.value = entries.value[index]?.id
+  }
 
-	function setAggregationEditIndex(index: number) {
-		aggregationEditIndex.value = index
-	}
+  function createAggregation() {
+    setAggregationEditIndex(-1)
+    creating.value = true
+  }
 
-	function setLimit(value: number) {
-		limit.value = value
-	}
+  function setLimit(value: number) {
+    if (Number.isSafeInteger(value) && value > 0) limit.value = value
+  }
 
-	function setAggregationsData(value: AgData[]) {
-		aggregationsData.value = value
-	}
+  function clearAggregationsData() {
+    clearPreview()
+    clear()
+  }
 
-	function clearErrors(isChunk: boolean, idx?: number) {
-		if (isChunk) {
-			error.value = null
-			return
-		}
+  function fetchAggregations() {
+    clearAggregationsData()
+    return load(entries.value, limit.value)
+  }
 
-		if (idx === undefined || !error.value?.[idx]) return
+  function refresh(id: string) {
+    const entry = entries.value.find(item => item.id === id)
+    if (entry) return load([entry], limit.value)
+  }
 
-		error.value[idx] = undefined
-	}
+  function createEntry(config: AggregationConfig): AggregationEntry {
+    return { id: `aggregation-${++nextId}`, config }
+  }
 
-	function changeOrder(aggs: Aggregation[]) {
-		aggregations.value = aggs
-		aggregationsData.value = aggs.map((agg) => {
-			return agg?.data
-		})
-	}
+  // URLs contain no local IDs. Match each occurrence once, reserving exact
+  // matches first so that moving or inserting an identical widget is safe.
+  function setAggregations(list: AggregationConfig[], reload = true) {
+    const remaining = new Set(entries.value)
+    const configs = list.flatMap(value => aggregationConfig(value) ?? [])
+    function take(matches: (entry: AggregationEntry) => boolean) {
+      for (const entry of remaining) {
+        if (!matches(entry)) continue
+        remaining.delete(entry)
+        return entry
+      }
+    }
+    const matched = configs.map(config => take(entry => isEqual(entry.config, config)))
+    const changed: AggregationEntry[] = []
+    entries.value = configs.map((config, index) => {
+      if (matched[index]) return matched[index]
+      const match = take(entry => sameRequest(entry.config, config))
+      if (match) return { id: match.id, config }
+      const entry = createEntry(config)
+      changed.push(entry)
+      return entry
+    })
+    for (const { id } of remaining) {
+      remove(id)
+      if (editingId.value === id) setAggregationEditIndex(-1)
+    }
+    if (reload) return load(changed, limit.value)
+  }
 
-	function addAggregation({
-		field,
-		fn,
-		height,
-		width,
-		updatedAt,
-		groupBy,
-		data,
-		quantiles,
-		query,
-		from,
-		to,
-		rangeType,
-		showType,
-	}: Aggregation) {
-		aggregations.value.push({
-			field,
-			fn,
-			height,
-			width,
-			updatedAt,
-			groupBy,
-			quantiles,
-			query,
-			from,
-			to,
-			rangeType,
-			showType,
-		})
-		aggregationsData.value.push(data)
-	}
+  function changeOrder(list: AggregationConfig[]) {
+    const byConfig = new Map(entries.value.map(entry => [entry.config, entry]))
+    const ordered = list.map(config => byConfig.get(config))
+    if (ordered.length === byConfig.size && new Set(ordered).size === ordered.length &&
+      ordered.every((entry): entry is AggregationEntry => !!entry)) {
+      entries.value = ordered
+    } else {
+      return setAggregations(list)
+    }
+  }
 
-	function deleteAggregation(index: number) {
-		clearErrors(false, index)
-		isErrorFromPreview.value = false
-		aggregations.value = aggregations.value.filter((_, idx) => idx !== index)
-		aggregationsData.value = aggregationsData.value.filter((_, idx) => idx !== index)
-	}
+  function move(id: string, delta: number) {
+    const list = entries.value.slice()
+    const index = list.findIndex(entry => entry.id === id)
+    if (index < 0 || !list[index + delta]) return
+    const [item] = list.splice(index, 1)
+    list.splice(index + delta, 0, item)
+    entries.value = list
+  }
 
-	function updateAggregation({
-		index,
-		fn,
-		height,
-		width,
-		field,
-		groupBy,
-		quantiles,
-		query,
-		from,
-		to,
-		rangeType,
-		showType,
-	}: Aggregation & { index: number }) {
-		clearErrors(false, index)
-		isErrorFromPreview.value = false
-		aggregations.value = aggregations.value.map((ag, idx) => {
-			return idx === index ? {
-				...ag,
-				fn: fn ?? ag.fn,
-				field: field ?? ag.field,
-				height: height ?? ag.height,
-				width: width ?? ag.width,
-				updatedAt: new Date(),
-				groupBy: groupBy ?? ag.groupBy,
-				quantiles: quantiles ?? ag.quantiles,
-				query: query ?? ag.query,
-				from: from ?? ag.from,
-				to: to ?? ag.to,
-				rangeType: rangeType ?? ag.rangeType,
-				showType: showType ?? ag.showType,
-			} : ag
-		})
-	}
+  function deleteAggregation(index: number) {
+    const entry = entries.value[index]
+    if (!entry) return
+    if (entry.id === editingId.value) setAggregationEditIndex(-1)
+    remove(entry.id)
+    entries.value = entries.value.filter(item => item.id !== entry.id)
+  }
 
-	async function fetchChunk(group: GroupedAggregations, current: SearchExecution, targets = group.aggregations) {
-		const { run, client, signal } = current
-		const boundary = (value: Duration | undefined, fallback: string) => {
-			if (!value || isEmptyDuration(value)) return fallback
-			return (value.date ?? sub(run.startedAt, value)).toISOString()
-		}
-		const from = boundary(group.from, run.from)
-		const to = boundary(group.to, run.to)
-		const [step] = getClosestPrettyTime({ from, to, count: LINEAR_CHART_POINTS_LIMIT })
+  function pushAggregation(value: AggregationConfig) {
+    const config = aggregationConfig(value)
+    if (!config) return
+    const entry = createEntry(config)
+    entries.value = [...entries.value, entry]
+    return load([entry], limit.value)
+  }
 
-		const result = await client.fetchAggregationsChunk({
-			aggs: group.aggregations.map(agg => ({ ...agg, interval: `${step}ms` })),
-			query: group.query || run.requestQuery,
-			from,
-			to,
-			timeseries: group.showType === 'linear-chart',
-		}, signal).catch(() => null)
+  function updateAggregation({ index, ...patch }: Aggregation & { index: number }) {
+    const previous = entries.value[index]
+    if (!previous) return
+    const config = aggregationConfig({ ...previous.config, ...patch })
+    if (!config || isEqual(previous.config, config)) return
+    const entry = { id: previous.id, config }
+    entries.value = entries.value.map(item => item === previous ? entry : item)
+    if (!sameRequest(previous.config, config)) return load([entry], limit.value)
+  }
 
-		if (current !== active.value || signal.aborted) return
-		targets.forEach((widget, position) => {
-			// Network grouping must not reorder the widgets in the URL.
-			const index = aggregations.value.indexOf(widget)
-			if (index < 0) return
-			const item = result?.data?.[position]
-			if (!item) {
-				const message = typeof result?.error === 'string' ? result.error : 'Could not load aggregation.'
-				error.value = { ...error.value, [index]: message }
-				return
-			}
-			aggregationsData.value[index] = item.aggregation
-			aggregations.value[index].total = item.total
-		})
-	}
+  function previewAggregation(value: AggregationConfig) {
+    clearPreview()
+    const config = aggregationConfig(value)
+    if (!enabled.value || !config) return
+    previewEntry.value = createEntry(config)
+    return load([previewEntry.value], 1)
+  }
 
-	async function fetchAggregations() {
-		clearAggregationsData()
-		const current = active.value
-		if (!current) return
-		const groups = groupAggregations(filteredAggregations.value)
-		for (const [index, group] of groups.entries()) {
-			if (current !== active.value || current.signal.aborted) return
-			const request = fetchChunk(group, current)
-			if (index === groups.length - 1) return request
-			await addRequestDelay(request, 1000, current.signal)
-		}
-	}
+  function saveAggregation(value: SaveAggregationBody) {
+    if (value.shouldIgnorUpdate) return previewAggregation(value)
+    clearPreview()
+    if (value.index === -1) return pushAggregation(value)
+    return updateAggregation(value)
+  }
 
-	function groupAggregations(list: Aggregation[]): GroupedAggregations[] {
-		const result: Record<string, GroupedAggregations> = {}
-		const finalList: GroupedAggregations[] = []
-
-		list.forEach((item) => {
-			const timeseries = item.showType === 'linear-chart'
-			const key = JSON.stringify([item.query, item.from, item.to, timeseries])
-			if (result[key]) {
-				result[key].aggregations?.push(toRaw(item))
-				return
-			}
-			result[key] = {
-				query: item.query,
-				from: toRaw(item.from),
-				to: toRaw(item.to),
-				field: item.field,
-				fn: item.fn,
-				showType: item.showType,
-
-				aggregations: [toRaw(item)],
-			}
-		})
-
-		Object.values(result).forEach((res) => {
-			const chunks = chunk(res.aggregations, limit.value)
-			for (const chunk of chunks) {
-				finalList.push({
-					...res,
-					aggregations: chunk,
-				})
-			}
-		})
-
-		return finalList
-	}
-
-	async function saveAggregation({
-		field,
-		fn,
-		index,
-		groupBy,
-		quantiles,
-		query,
-		from,
-		to,
-		rangeType,
-		showType,
-		shouldIgnorUpdate = false,
-	}: SaveAggregationBody) {
-		clearErrors(false, index)
-		isErrorFromPreview.value = false
-		const aggregation = {
-			field,
-			fn,
-			groupBy,
-			quantiles,
-			query,
-			from,
-			to,
-			rangeType,
-			showType,
-		}
-		aggregationsData.value[index] = undefined
-
-		isErrorFromPreview.value = shouldIgnorUpdate
-
-		if (!shouldIgnorUpdate) {
-			updateAggregation({
-				index,
-				...aggregation,
-			})
-		}
-
-		const widget = aggregations.value[index]
-		const current = active.value
-		if (current && widget) {
-			await fetchChunk({ ...aggregation, aggregations: [aggregation] }, current, [widget])
-		}
-	}
-
-	async function createAggregation() {
-		aggregations.value.push({
-			field: '',
-			fn: defaultFn(),
-			showType: 'table',
-		})
-		aggregationsData.value.push(undefined)
-		setAggregationEditIndex(aggregations.value.length - 1)
-	}
-
-	async function pushAggregation(ag: {
-		field: string
-		fn: SeqapiV1AggregationFuncDto
-	}) {
-		aggregations.value.push(ag)
-		const current = active.value
-		if (current) await fetchChunk({ ...ag, aggregations: [ag] }, current)
-	}
-
-	function setAggregations(list: Aggregation[]) {
-		aggregations.value = list
-	}
-
-	function clearAggregations() {
-		setAggregations([])
-	}
-
-	function clearAggregationsData() {
-		clearErrors(true)
-		isErrorFromPreview.value = false
-		for (const ag of aggregations.value) delete ag.total
-		setAggregationsData([])
-	}
-
-	return {
-		aggregations,
-		filteredAggregations,
-		aggregationsData,
-		aggregationFns,
-		limit,
-		error,
-		hasErrors,
-		aggregationEditIndex,
-		blockIndex,
-
-		setLimit,
-		setAggregationEditIndex,
-		setAggregationsData,
-		setAggregations,
-
-		changeOrder,
-
-		createAggregation,
-		addAggregation,
-		updateAggregation,
-		deleteAggregation,
-		pushAggregation,
-
-		clearAggregations,
-		clearAggregationsData,
-
-		saveAggregation,
-		fetchAggregations,
-	}
+  return {
+    aggregations, filteredAggregations: aggregations, widgets, aggregationsData, aggregationFns,
+    error, hasErrors, limit, setLimit, aggregationEditIndex, setAggregationEditIndex,
+    setAggregations, changeOrder, move, creating, createAggregation, addAggregation: pushAggregation,
+    updateAggregation, deleteAggregation, pushAggregation, saveAggregation,
+    clearAggregations: () => setAggregations([]), clearAggregationsData, fetchAggregations,
+    refresh, preview, previewAggregation, clearPreview, enabled,
+  }
 }

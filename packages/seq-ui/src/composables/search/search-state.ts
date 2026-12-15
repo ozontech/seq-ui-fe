@@ -1,6 +1,6 @@
 import type { ComputedRef, Ref } from 'vue'
 import type { SeqUiServerService } from '#seq-ui/api/services/seq-ui-server'
-import type { Aggregation } from '#seq-ui/types/aggregations'
+import type { AggregationConfig } from '#seq-ui/types/aggregations'
 import type { TimeRange } from './range'
 
 export type SearchSpec = Readonly<{ expression: string; range: TimeRange }>
@@ -26,7 +26,7 @@ export type SearchExecution = Readonly<{
 export type ActiveSearch = Readonly<Ref<SearchExecution | null>>
 export type SearchPhase = 'idle' | 'loading' | 'ready' | 'empty' | 'error'
 
-export type WidgetConfig = { histogram: boolean; aggregations: Aggregation[] }
+export type WidgetConfig = { histogram: boolean; aggregations: AggregationConfig[] }
 export type SearchLocation = {
   // null means the initial screen. An empty string is an executed search.
   expression: string | null

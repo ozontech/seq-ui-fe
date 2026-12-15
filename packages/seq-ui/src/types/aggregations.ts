@@ -24,22 +24,24 @@ export type Aggregation = {
 	interval?: string
 }
 
-export type GroupedAggregations = {
-	query?: string
-	from?: Duration
-	to?: Duration
-	rangeType?: RangeType
-	field: string
-	fn: SeqapiV1AggregationFuncDto
+export type AggregationConfig = Omit<Aggregation, 'total' | 'data' | 'updatedAt' | 'interval'>
+
+export type AggregationEntry = Readonly<{
+	id: string
+	config: AggregationConfig
+}>
+
+export type AggregationResult = {
+	phase: 'loading' | 'ready' | 'error'
+	from: string
+	to: string
+	data?: AggregationData | AggregationTSData
+	total?: number
 	updatedAt?: Date
-	width?: number
-	height?: number
-	groupBy?: string
-	quantiles?: number[]
-	data?: AggregationData | AggregationTSData | null
-	aggregations: Aggregation[]
-	showType?: AggregationShowType
+	error?: string
 }
+
+export type AggregationView = AggregationEntry & { result?: AggregationResult }
 
 export type SaveAggregationBody = {
 	field: string
@@ -55,5 +57,3 @@ export type SaveAggregationBody = {
 	showType?: AggregationShowType
 	total?: number
 }
-
-export type PickedAggregationKeys = keyof Pick<Aggregation, 'fn' | 'height' | 'width' | 'updatedAt' | 'field' | 'groupBy' | 'quantiles'>

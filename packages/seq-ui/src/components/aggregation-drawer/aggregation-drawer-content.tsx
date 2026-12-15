@@ -200,7 +200,7 @@ export const AggregationDrawerContent = defineComponent({
           {renderField('Function', functionInput.value)}
           {renderField('Field', fieldInput.value)}
           {visibleGroupBy.value && renderField('Group by', groupByInput.value)}
-          {visibleQuantilies.value && renderField('Quantilies', quantiliesInput.value, 'Input number from 0.01 to 0.99')}
+          {visibleQuantilies.value && renderField('Quantiles', quantiliesInput.value, 'Input number from 0.01 to 0.99')}
         </div>
       </div>
     )

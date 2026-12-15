@@ -566,4 +566,212 @@ test.describe('log search', () => {
     await expect(page.getByRole('alert')).toHaveCount(0)
     expect(searches.map(request => request.postDataJSON().offset)).toEqual([0, limit, 0])
   })
+
+  const ag = (field: string, extra = {}) => encodeURIComponent(JSON.stringify({ field, fn: 'count', ...extra }))
+  const buckets = (key: string) => ({ buckets: [{ key, value: 7 }] })
+  const configs = (page: Page) => new URL(page.url()).searchParams.getAll('ag').map(record => JSON.parse(record))
+  const widget = (page: Page, field: string) => page.locator('[data-widget-id]').filter({
+    has: page.getByText(`count (${field})`, { exact: true }),
+  })
+
+  async function action(page: Page, field: string, name: string) {
+    await widget(page, field).getByRole('button', { name: 'Widget actions' }).click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
+  }
+
+  test('reordering and deleting during a shared batch preserves surviving slots and response positions', async ({ page }) => {
+    const searches = trackSearches(page)
+    const held: Route[] = []
+    await page.route('**/seqapi/v1/aggregation', route => { held.push(route) })
+    await page.goto(`/seq?q=live&ag=${ag('one')}&ag=${ag('two')}&ag=${ag('three')}`)
+    await expect.poll(() => held.length).toBe(1)
+    const id = await widget(page, 'two').getAttribute('data-widget-id')
+    await action(page, 'two', 'Move up')
+    await expect.poll(() => configs(page).map(item => item.field)).toEqual(['two', 'one', 'three'])
+    await action(page, 'one', 'Delete')
+    await expect.poll(() => configs(page).map(item => item.field)).toEqual(['two', 'three'])
+    await held[0].fulfill({ json: { aggregations: [buckets('removed'), buckets('second'), buckets('third')] } })
+    await expect(widget(page, 'two')).toContainText('second')
+    await expect(widget(page, 'three')).toContainText('third')
+    await expect(widget(page, 'two')).toHaveAttribute('data-widget-id', id!)
+    await expect(page.getByText('removed', { exact: true })).toHaveCount(0)
+    expect(configs(page)).toEqual([{ field: 'two', fn: 'count' }, { field: 'three', fn: 'count' }])
+    expect(held).toHaveLength(1)
+    expect(searches).toHaveLength(1)
+  })
+
+  test('refresh, retry and cancellation are local to one aggregation', async ({ page }) => {
+    const searches = trackSearches(page)
+    const held: Route[] = []
+    await page.route('**/seqapi/v1/aggregation', route => { held.push(route) })
+    await page.goto(`/seq?q=live&ag=${ag('one')}&ag=${ag('two')}`)
+    await expect.poll(() => held.length).toBe(1)
+    await held[0].fulfill({ json: { aggregations: [buckets('first'), buckets('second')] } })
+    await expect(widget(page, 'two')).toContainText('second')
+    const editor = page.locator('.cm-content')
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('draft')
+    await action(page, 'one', 'Refresh')
+    await expect.poll(() => held.length).toBe(2)
+    await held[1].fulfill({ status: 500, json: { message: 'Temporary failure' } })
+    await expect(widget(page, 'one').getByRole('alert')).toContainText('Temporary failure')
+    await widget(page, 'one').getByRole('button', { name: 'Retry' }).click()
+    await expect.poll(() => held.length).toBe(3)
+    const { from, to } = searches[0].postDataJSON()
+    for (const route of held.slice(1)) {
+      expect(route.request().postDataJSON()).toMatchObject({
+        query: 'live', from, to, aggregations: [{ field: 'one' }],
+      })
+    }
+    const cancelled = page.waitForEvent('requestfailed', request => request === held[2].request())
+    await action(page, 'one', 'Delete')
+    await cancelled
+    await expect(widget(page, 'two')).toContainText('second')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(editor).toHaveText('draft')
+    expect(searches).toHaveLength(1)
+    expect(held).toHaveLength(3)
+  })
+
+  test('preview stays separate and a chart-only edit reuses existing data', async ({ page }) => {
+    const requests: Request[] = []
+    await page.route('**/seqapi/v1/aggregation', route => {
+      requests.push(route.request())
+      return route.fulfill({ json: { aggregations: [buckets(requests.length === 1 ? 'original' : 'preview-bucket')] } })
+    })
+    await page.goto(`/seq?q=live&ag=${ag('one')}`)
+    await expect(widget(page, 'one')).toContainText('original')
+    const original = page.url()
+    const id = await widget(page, 'one').getAttribute('data-widget-id')
+    await action(page, 'one', 'Edit')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Preview' }).click()
+    await expect(dialog).toContainText('preview-bucket')
+    await expect(page).toHaveURL(original)
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(widget(page, 'one')).toContainText('original')
+    await action(page, 'one', 'Edit')
+    await dialog.getByRole('tab', { name: 'Pie chart' }).click()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(() => configs(page)[0].showType).toBe('chart')
+    await expect(widget(page, 'one').locator('canvas')).toBeVisible()
+    await expect(widget(page, 'one')).toHaveAttribute('data-widget-id', id!)
+    expect(requests).toHaveLength(2)
+  })
+
+  test('two identical configurations are distinct and only the edited widget reloads', async ({ page }) => {
+    const requests: Request[] = []
+    await page.route('**/seqapi/v1/fields', route => route.fulfill({ json: {
+      fields: [{ name: 'one', type: 'keyword' }, { name: 'two', type: 'keyword' }],
+    } }))
+    await page.route('**/seqapi/v1/aggregation', route => {
+      requests.push(route.request())
+      const aggregations = requests.length === 1 ? [buckets('original'), buckets('copy')] : [buckets('changed')]
+      return route.fulfill({ json: { aggregations } })
+    })
+    await page.goto(`/seq?q=live&ag=${ag('one')}&ag=${ag('one')}`)
+    await expect(widget(page, 'one')).toHaveCount(2)
+    const first = await widget(page, 'one').first().getAttribute('data-widget-id')
+    const last = await widget(page, 'one').last().getAttribute('data-widget-id')
+    expect(first).not.toBe(last)
+    await widget(page, 'one').last().getByRole('button', { name: 'Widget actions' }).click()
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('service').fill('two')
+    await page.getByRole('option', { name: 'two' }).click()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(widget(page, 'two')).toContainText('changed')
+    await expect(widget(page, 'two')).toHaveAttribute('data-widget-id', last!)
+    await expect(widget(page, 'one')).toContainText('original')
+    expect(requests[1].postDataJSON().aggregations).toMatchObject([{ field: 'two' }])
+    expect(requests).toHaveLength(2)
+  })
+
+  test('a late shared response only updates widgets that still need it', async ({ page }) => {
+    const held: Route[] = []
+    await page.route('**/seqapi/v1/aggregation', route => { held.push(route) })
+    await page.goto(`/seq?q=live&ag=${ag('one')}&ag=${ag('two')}`)
+    await expect.poll(() => held.length).toBe(1)
+    await action(page, 'one', 'Refresh')
+    await expect.poll(() => held.length).toBe(2)
+    await held[1].fulfill({ json: { aggregations: [buckets('new')] } })
+    await expect(widget(page, 'one')).toContainText('new')
+    await held[0].fulfill({ json: { aggregations: [buckets('stale'), buckets('second')] } })
+    await expect(widget(page, 'two')).toContainText('second')
+    await expect(widget(page, 'one')).toContainText('new')
+    await expect(page.getByText('stale', { exact: true })).toHaveCount(0)
+  })
+
+  test('queued groups use the run clock and skip a deleted widget', async ({ page }) => {
+    const searches = trackSearches(page)
+    const held: Route[] = []
+    await page.route('**/seqapi/v1/aggregation', route => { held.push(route) })
+    const independent = ag('custom', { query: 'own', from: { minutes: 15 }, showType: 'pie-chart' })
+    await page.goto(`/seq?q=live&ag=${ag('one')}&ag=${ag('skip', { query: 'deleted' })}&ag=${independent}`)
+    await expect.poll(() => held.length).toBe(1)
+    await action(page, 'skip', 'Delete')
+    const response = { json: { aggregations: [buckets('response')] } }
+    await held[0].fulfill(response)
+    await expect.poll(() => held.length).toBe(2)
+    await held[1].fulfill(response)
+    await expect(widget(page, 'custom').locator('canvas')).toBeVisible()
+    const requests = held.map(route => route.request())
+    const { to } = searches[0].postDataJSON()
+    expect(requests.map(request => request.postDataJSON().query)).toEqual(['live', 'own'])
+    expect(requests[1].postDataJSON()).toMatchObject({
+      from: new Date(Date.parse(to) - 900000).toISOString(), to,
+    })
+    expect(configs(page)[1].showType).toBe('chart')
+  })
+
+  test('closing a preview cancels its request without adding a widget or rerunning the search', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.route('**/seqapi/v1/fields', route => route.fulfill({ json: {
+      fields: [{ name: 'one', type: 'keyword' }],
+    } }))
+    await page.route('**/seqapi/v1/aggregation', () => { /* Wait for cancellation. */ }, { times: 1 })
+    await page.goto('/seq?q=live')
+    await page.getByText('Add widget').click()
+    await page.getByRole('menuitem', { name: 'Aggregation' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder('service').fill('one')
+    await page.getByRole('option', { name: 'one' }).click()
+    const pending = page.waitForRequest('**/seqapi/v1/aggregation')
+    await dialog.getByRole('button', { name: 'Preview' }).click()
+    const request = await pending
+    const cancelled = page.waitForEvent('requestfailed', failed => failed === request)
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await cancelled
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('[data-widget-id]')).toHaveCount(0)
+    expect(configs(page)).toEqual([])
+    expect(searches).toHaveLength(1)
+  })
+
+  test('a histogram API error can be retried independently of rows and aggregations', async ({ page }) => {
+    const searches = trackSearches(page)
+    const requests: Request[] = []
+    await page.route('**/seqapi/v1/aggregation', route => {
+      requests.push(route.request())
+      return route.fulfill({ json: { aggregations: [buckets('kept')] } })
+    })
+    await page.route('**/seqapi/v1/histogram', route => route.fulfill({
+      json: { error: { code: 'ERROR_CODE_QUERY_TOO_HEAVY' } },
+    }), { times: 1 })
+    await page.goto(`/seq?q=live&ag=${ag('one')}`)
+    await expect(widget(page, 'one')).toContainText('kept')
+    await page.getByText('Add widget').click()
+    await page.getByText('Histogram', { exact: true }).click()
+    await expect(page.getByRole('alert')).toContainText('Could not load histogram.')
+    const retry = page.waitForRequest('**/seqapi/v1/histogram')
+    await page.getByRole('button', { name: 'Retry' }).click()
+    const { from, to } = searches[0].postDataJSON()
+    expect((await retry).postDataJSON()).toMatchObject({ query: 'live', from, to })
+    await expect(page.getByText('No histogram data.')).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(widget(page, 'one')).toContainText('kept')
+    expect(requests).toHaveLength(1)
+    expect(searches).toHaveLength(1)
+  })
 })

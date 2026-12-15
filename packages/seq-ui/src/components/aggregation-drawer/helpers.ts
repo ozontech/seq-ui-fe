@@ -27,7 +27,7 @@ export const getAggregationForm = (aggregation?: Aggregation): AggregationForm =
     quantiles: quantiles.map((item) => item.toString()),
     isIndependent: Boolean(isIndependent),
     query: query ?? '',
-    from: (isNil(from) || isEmptyDuration(from)) ? { minutes: 5 } : from,
+    from: from ?? {},
     to: (isNil(to) || isEmptyDuration(to)) ? {} : to,
   }
 }
@@ -43,8 +43,8 @@ export const validateAggregationForm = (form: AggregationForm) => {
 
   return {
     fn: isNil(form.fn),
-    field: isNil(form.field),
-    groupBy: isNotCountFn && isNil(form.groupBy),
+    field: !form.field && !form.groupBy,
+    groupBy: isNotCountFn && !form.groupBy,
     quantiles: isQuantileFn && (form.quantiles.length === 0 || form.quantiles.some(validateQuantile)),
   }
 }

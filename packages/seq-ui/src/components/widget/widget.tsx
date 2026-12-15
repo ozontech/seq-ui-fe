@@ -1,10 +1,13 @@
 import { prop } from "#seq-ui/lib/prop-types";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "#seq-ui-kit";
-import { EllipsisVertical, Pencil, Trash2 } from "lucide-vue-next";
+import { ArrowDown, ArrowUp, EllipsisVertical, Pencil, RefreshCw, Trash2 } from "lucide-vue-next";
 import { defineComponent, type VNode } from "vue";
 
 const props = {
   renderTitle: prop<() => VNode>().optional(),
+  whenRefresh: prop<() => void>().optional(),
+  whenMoveUp: prop<() => void>().optional(),
+  whenMoveDown: prop<() => void>().optional(),
   whenEdit: prop<() => void>().optional(),
   whenDelete: prop<() => void>().optional(),
   whenExport: prop<() => void>().optional(),
@@ -15,7 +18,7 @@ export const Widget = defineComponent({
   props,
   setup(props, { slots }) {
     const renderActionsMenu = () => {
-      const hasActions = props.whenDelete || props.whenEdit
+      const hasActions = props.whenDelete || props.whenEdit || props.whenRefresh || props.whenMoveUp || props.whenMoveDown
 
       if (!hasActions) {
         return
@@ -23,13 +26,28 @@ export const Widget = defineComponent({
 
       return (
         <DropdownMenu>
-          <DropdownMenuTrigger class="cursor-pointer">
+          <DropdownMenuTrigger aria-label="Widget actions" class="cursor-pointer">
             <EllipsisVertical class="flex" size={16} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {props.whenEdit && (
               <DropdownMenuItem whenClick={props.whenEdit}>
                 <Pencil size={16} /> Edit
+              </DropdownMenuItem>
+            )}
+            {props.whenRefresh && (
+              <DropdownMenuItem whenClick={props.whenRefresh}>
+                <RefreshCw size={16} /> Refresh
+              </DropdownMenuItem>
+            )}
+            {props.whenMoveUp && (
+              <DropdownMenuItem whenClick={props.whenMoveUp}>
+                <ArrowUp size={16} /> Move up
+              </DropdownMenuItem>
+            )}
+            {props.whenMoveDown && (
+              <DropdownMenuItem whenClick={props.whenMoveDown}>
+                <ArrowDown size={16} /> Move down
               </DropdownMenuItem>
             )}
             {props.whenDelete && (

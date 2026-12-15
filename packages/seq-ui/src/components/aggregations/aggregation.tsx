@@ -1,7 +1,7 @@
 import { ref, computed, defineComponent } from 'vue'
 import type { ExtractPublicPropTypes } from 'vue'
 import { prop } from '#seq-ui/lib/prop-types'
-import { Skeleton } from '#seq-ui-kit'
+import { Button, Skeleton } from '#seq-ui-kit'
 
 import styles from './aggregation.module.css'
 import { AggregationTable } from './table'
@@ -23,6 +23,7 @@ import type { Duration } from '#seq-ui/types/duration'
 const DATA_LIMIT = 1000
 
 export const aggregationItemProps = {
+  widgetId: prop<string>().optional(),
   data: prop<AggregationData | AggregationTSData | null>().optional(),
   intervalParams: prop<{ from: Duration; to: Duration }>().optional(),
   total: prop<number>().optional(),
@@ -40,6 +41,9 @@ export const aggregationItemProps = {
   to: prop<Aggregation['to']>().optional({}),
   updatedAt: prop<Date>().optional(),
   showType: prop<Aggregation['showType']>().optional('table'),
+  whenRefresh: prop<() => void>().optional(),
+  whenMoveUp: prop<() => void>().optional(),
+  whenMoveDown: prop<() => void>().optional(),
   whenEdit: prop<() => void>().optional(),
   whenEditQuery: prop<(arg: EditToQueryOptions) => void>().optional(),
   whenUpdate: prop<(args: Aggregation & { index: number }) => void>().optional(),
@@ -58,17 +62,8 @@ export const AggregationItem = defineComponent({
 
 		const isLimited = ref(true)
 
-    const selectedGroupBy = ref(props.groupBy)
-
-    const tableHeaderFields = ref({
-      groupBy: props.groupBy,
-      field: props.field,
-      fn: props.fn,
-      quantiles: props.quantiles,
-    })
-
     const name = computed(() => {
-      return `${props.fn} (${props.field})`
+      return `${props.fn} (${props.field || props.groupBy})`
     })
 
     const isLoading = computed(() => {
@@ -142,10 +137,9 @@ export const AggregationItem = defineComponent({
     }
 
     const renderError = () => (
-      <div class={styles.errorMessageContainer}>
-        <p class={styles.error}>An error occurred while fetching data</p>
-        <p class={styles.error}>Delete or edit the aggregation if the issue is with it</p>
-        <p class={styles.error}>{props.error}</p>
+      <div role="alert" class="flex items-center gap-3">
+        {props.error}
+        {props.whenRefresh && <Button variant="secondary" whenClick={props.whenRefresh}>Retry</Button>}
       </div>
     )
 
@@ -177,8 +171,8 @@ export const AggregationItem = defineComponent({
           data={limitedData.value}
           fn={props.fn}
           field={props.field}
-          groupBy={selectedGroupBy.value}
-          quantiles={tableHeaderFields.value.quantiles.map((quantile) => String(quantile))}
+          groupBy={props.groupBy}
+          quantiles={props.quantiles.map((quantile) => String(quantile))}
           from={props.from}
           to={props.to}
           updatedAt={props.updatedAt}
@@ -241,12 +235,17 @@ export const AggregationItem = defineComponent({
       return renderChart()
     }
 
-    return () => props.field ? (
+    return () => props.field || props.groupBy ? (
       <Widget
+        data-widget-id={props.widgetId}
         renderTitle={renderTitle}
+        whenEdit={props.whenEdit}
+        whenRefresh={props.whenRefresh}
+        whenMoveUp={props.whenMoveUp}
+        whenMoveDown={props.whenMoveDown}
         whenDelete={props.whenDelete}
       >
-        <div class={styles[props.showType]}>
+        <div class={styles[props.showType === 'chart' ? 'pie-chart' : props.showType]}>
           { renderContent() }
         </div>
       </Widget>

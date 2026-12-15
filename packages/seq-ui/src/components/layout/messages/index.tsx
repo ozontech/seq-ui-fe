@@ -26,8 +26,8 @@ export const MessagesLayout = defineComponent({
                   Histogram <X size={14} aria-label="Remove histogram" />
                 </Button>
               )}
-              {logs.aggregations.aggregations.value.map((ag, index) => (
-                <Button key={index} variant="outline" whenClick={() => logs.aggregations.deleteAggregation(index)}>
+              {logs.aggregations.widgets.value.map(({ id, config: ag }, index) => (
+                <Button key={id} variant="outline" whenClick={() => logs.aggregations.deleteAggregation(index)}>
                   {ag.fn} ({ag.field || ag.groupBy}) <X size={14} aria-label="Remove aggregation" />
                 </Button>
               ))}
@@ -49,7 +49,6 @@ export const MessagesLayout = defineComponent({
             aggregations={logs.aggregations}
             interval={logs.interval}
           />
-          {logs.histogram.error.value && <div role="alert">Could not load histogram.</div>}
           {results.warning.value && <div role="status">{results.warning.value}</div>}
           {results.isLoading.value && <div role="status" class="sr-only">Loading logs…</div>}
           {results.phase.value !== 'error' && (

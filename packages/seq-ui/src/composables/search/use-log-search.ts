@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, ref, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
-import { cloneDeep, isEqual } from 'lodash'
+import { isEqual } from 'lodash'
 import { storeToRefs } from 'pinia'
 
 import { getApi } from '#seq-ui/api/client'
@@ -14,7 +14,6 @@ import { useInterval } from '../use-interval'
 import { useHistogram } from '../use-histogram'
 import { resolveRange, toDuration, toRange } from './range'
 import { useLogResults } from './use-log-results'
-import { aggregationConfig } from './widget-config'
 import type { SearchClient, SearchExecution, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
 
 export type LogSearch = ReturnType<typeof useLogSearch>
@@ -49,7 +48,7 @@ export function useLogSearch({
   const waitingForContext = computed(() => !!applied.value && !run.value)
   const widgets = computed<WidgetConfig>(() => ({
     histogram: histogram.visible.value,
-    aggregations: aggregations.filteredAggregations.value.flatMap(ag => aggregationConfig(ag) ?? []),
+    aggregations: aggregations.aggregations.value,
   }))
 
   function setQuery(value: string) {
@@ -140,7 +139,7 @@ export function useLogSearch({
       const { expression, range, widgets: config } = next
       const newSearch = expression !== previous?.expression || !isEqual(range, previous?.range)
       const newAggregations = !isEqual(config.aggregations, widgets.value.aggregations)
-      if (newAggregations) aggregations.setAggregations(cloneDeep(config.aggregations))
+      if (newAggregations) void aggregations.setAggregations(config.aggregations, !newSearch)
       if (newSearch) {
         histogram.visible.value = config.histogram
         setQuery(expression ?? '')
@@ -148,7 +147,6 @@ export function useLogSearch({
         apply(expression === null ? null : { expression, range })
       } else {
         histogram.changeVisibility(config.histogram)
-        if (newAggregations) void aggregations.fetchAggregations()
       }
     }, { immediate: true })
 

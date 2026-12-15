@@ -8,7 +8,7 @@ export const AGGREGATION_TYPES = [
     name: 'Table',
   },
   {
-    id: 'pie-chart',
+    id: 'chart',
     Icon: ChartPie,
     name: 'Pie chart',
   },

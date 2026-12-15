@@ -1,4 +1,4 @@
-import { computed, defineComponent, ref } from "vue";
+import { computed, defineComponent } from "vue";
 import { prop } from "#seq-ui/lib/prop-types";
 import { Plus } from "lucide-vue-next";
 
@@ -13,6 +13,7 @@ import type { SeqapiV1AggregationFuncDto } from "#seq-ui/api/generated/seq-ui-se
 import type { AggregationsState } from "#seq-ui/composables/aggregations";
 import type { HistogramState } from "#seq-ui/composables/use-histogram";
 
+import { AggregationList } from '#seq-ui/components/aggregations/list'
 import AggregationDrawer from "#seq-ui-slots/AggregationDrawer";
 
 const props = {
@@ -28,16 +29,12 @@ export const AddWidget = defineComponent({
   name: 'AddWidget',
   props,
   setup(props) {
-    const openAggregation = ref(false)
+    const state = props.aggregations
+    const selected = computed(() => state.aggregations.value[state.aggregationEditIndex.value])
+    const options = (values: string[]) => values.map(value => ({ value, label: value }))
 
-    const selectedAggregation = computed(() => {
-      return props.aggregations.aggregations.value.find((_, index) => {
-        return index === props.aggregations.aggregationEditIndex.value
-      })
-    })
-
-    const whenOpenAggregationChange = (value: boolean) => {
-      openAggregation.value = value
+    function whenOpenAggregationChange(open: boolean) {
+      if (!open) state.setAggregationEditIndex(-1)
     }
 
     return () => (
@@ -57,20 +54,26 @@ export const AddWidget = defineComponent({
               Histogram
             </DropdownMenuItem>
             <DropdownMenuItem
-              whenClick={() => whenOpenAggregationChange(true)}
+              whenClick={state.createAggregation}
             >
               Aggregation
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <AggregationDrawer
-          index={props.aggregations.aggregationEditIndex.value}
-          open={openAggregation.value}
+          index={state.aggregationEditIndex.value}
+          open={state.creating.value || !!selected.value}
+          isEditing={!!selected.value}
           fields={props.fields}
           functions={props.functions}
-          aggregation={selectedAggregation.value}
+          aggregation={selected.value}
           whenOpenChange={whenOpenAggregationChange}
-          whenSave={props.aggregations.pushAggregation}
+          whenSave={state.saveAggregation}
+          whenPreview={state.enabled.value ? state.previewAggregation : undefined}
+          whenClearPreview={state.clearPreview}
+          renderPreview={() => (
+            <AggregationList state={state} preview options={options(props.fields)} fnOptions={options(props.functions)} />
+          )}
         />
       </>
     )

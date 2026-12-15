@@ -1,11 +1,9 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import axios from 'axios'
-import { Api, SeqapiV1AggregationFuncDto, SeqapiV1OrderDto, type SeqapiV1AggregationQueryDto, type SeqapiV1AggregationTsQueryDto } from '../generated/seq-ui-server'
+import { Api, SeqapiV1AggregationFuncDto, SeqapiV1OrderDto, SeqapiV1ErrorCodeDto, type SeqapiV1ErrorDto, type SeqapiV1AggregationTsQueryDto } from '../generated/seq-ui-server'
 import { normalizeEvent, normalizeMessage } from '#seq-ui/normalizers/events'
-import type { NoDataAg } from '#seq-ui/composables/aggregations'
+import type { AggregationConfig } from '#seq-ui/types/aggregations'
 import { normalizeAggregation, normalizeAggregationTS, type NormalizedAggregationTSType, type NormalizedAggregationType } from '#seq-ui/normalizers/aggregations'
 import type { Message, Order } from '#seq-ui/types/messages'
-import { HandleErrorDecorator, ServiceHandleError } from '../base/error-handler'
 import { normalizeBuckets } from '#seq-ui/normalizers/bucket'
 
 export type FetchMessagesNormalizedData = Awaited<ReturnType<InstanceType<typeof SeqUiServerService>['fetchMessages']>>
@@ -13,6 +11,12 @@ export type FetchMessagesNormalizedData = Awaited<ReturnType<InstanceType<typeof
 export type ResponseType<T> = {
   data?: T
   error: Error | string | null
+}
+
+function widgetError(error?: SeqapiV1ErrorDto) {
+  if (!error || error.code === SeqapiV1ErrorCodeDto.AecNo ||
+    error.code === SeqapiV1ErrorCodeDto.AecPartialResponse) return
+  return error.message || error.code
 }
 
 export class SeqUiServerService extends Api {
@@ -75,6 +79,7 @@ export class SeqUiServerService extends Api {
     return fields.map(({ name }) => name || '')
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async streamExport(body: unknown): Promise<Response> {
     return {} as Response
   }
@@ -110,6 +115,8 @@ export class SeqUiServerService extends Api {
       to,
       interval,
     }, { signal })
+    const failure = widgetError(data.error)
+    if (failure && !data.partialResponse) throw new Error(failure)
     return normalizeBuckets(data.histogram?.buckets ?? [], intervalMs)
   }
 
@@ -153,14 +160,12 @@ export class SeqUiServerService extends Api {
   }
 
   async fetchAggregationsChunk({ aggs, timeseries, ...rest }: {
-    aggs: NoDataAg[]
+    aggs: (AggregationConfig & { interval: string })[]
     query: string
     from: string
     to: string
-		timeseries?: boolean
-  }, signal?: AbortSignal) {
-    let result: ResponseType<NormalizedAggregationType[] | NormalizedAggregationTSType[]> | null = null
-
+    timeseries?: boolean
+  }, signal?: AbortSignal): Promise<ResponseType<(NormalizedAggregationType | NormalizedAggregationTSType | null)[]> | null> {
     const body = {
       ...rest,
       aggregations: aggs.map(({ field, quantiles, fn, groupBy, interval }) => ({
@@ -174,30 +179,27 @@ export class SeqUiServerService extends Api {
     }
 
     try {
-
-			if (timeseries) {
-				const { data } = await this.seqapiV1GetAggregationTs(body, { signal })
-
-				result = {
-					data: data.aggregations?.map(({ data }) => normalizeAggregationTS(data?.result)) || [],
-					error: null,
-				}
-			} else {
-				const { data } = await this.seqapiV1GetAggregation(body, { signal })
-
-				result = {
-					data: data.aggregations?.map(({ buckets }) => normalizeAggregation(buckets)) || [],
-					error: null,
-				}
-			}
+      if (timeseries) {
+        const { data } = await this.seqapiV1GetAggregationTs(body, { signal })
+        if (data.error) return { error: data.error }
+        return {
+          data: data.aggregations?.map(item => item && normalizeAggregationTS(item.data?.result)) ?? [],
+          error: null,
+        }
+      }
+      const { data } = await this.seqapiV1GetAggregation(body, { signal })
+      const failure = widgetError(data.error)
+      if (failure && !data.partialResponse) return { error: failure }
+      return {
+        data: data.aggregations?.map(item => item && normalizeAggregation(item.buckets)) ?? [],
+        error: null,
+      }
     } catch (error) {
       if (signal?.aborted || axios.isCancel(error)) return null
-
-      if (axios.isAxiosError(error)) {
-        result = { error: error.response?.data?.message || error.message }
+      if (axios.isAxiosError<{ message?: string }>(error)) {
+        return { error: error.response?.data?.message || error.message }
       }
+      throw error
     }
-
-    return result
   }
 }
