@@ -23,14 +23,12 @@ export const openSurroundingMessages = (
 
 	const routeQuery: Record<string, string> = {
 		...oldQuery,
+		// An explicit empty query starts a search even for events without a service.
+		q,
 		from,
 		to,
 		rangetype: 'absolute',
 	}
-
-  if (q) {
-    routeQuery.q = q
-  }
 
   open(resolveSeqUiUrl({ name: SEQ_UI_ROUTES.search, query: routeQuery }))
 }

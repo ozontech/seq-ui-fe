@@ -8,7 +8,7 @@ const defaultHistogram = (): Histogram => ({ x: [], _x: [], y: [] })
 export const histogramInterval = ({ from, to }: Pick<SearchRun, 'from' | 'to'>) =>
   getClosestPrettyTime({ from, to, count: 30 })
 
-export type HistogramState = ReturnType<typeof useHistogram>
+export type HistogramState = ReturnType<typeof useHistogram>['controls']
 
 export const useHistogram = (active: ActiveSearch) => {
   const visible = ref(false)
@@ -74,7 +74,10 @@ export const useHistogram = (active: ActiveSearch) => {
   }
 
   return {
-    visible, changeVisibility, isLoading, state, error, clear, fetchHistogram,
-    beginEmbedded, finishEmbedded, addHistogram: () => changeVisibility(true),
+    visible, clear, beginEmbedded, finishEmbedded,
+    controls: {
+      visible: computed(() => visible.value), changeVisibility, isLoading, state, error,
+      fetchHistogram, addHistogram: () => changeVisibility(true),
+    },
   }
 }

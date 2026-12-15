@@ -41,6 +41,8 @@ jobs:
           cd "$HOST_DIR"
           npm install "./$PACK_FILE"
           npm run build
+          "$GITHUB_WORKSPACE/node_modules/.bin/vue-tsc" -p tsconfig.search.json \
+            --typeRoots "$GITHUB_WORKSPACE/node_modules/@types" --types node
           npx playwright install --with-deps chromium
           npm test
 

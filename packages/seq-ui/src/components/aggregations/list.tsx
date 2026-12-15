@@ -6,13 +6,14 @@ import styles from './list.module.css'
 
 import type { AggregationsState } from '#seq-ui/composables/aggregations'
 import type { Aggregation, AggregationView, SaveAggregationBody } from '#seq-ui/types/aggregations'
-import type { Option } from '#seq-ui/types/input'
+import type { EditToQueryOptions, Option } from '#seq-ui/types/input'
 
 export const AggregationList = defineComponent({
   name: 'AggregationList',
   props: {
     state: prop<AggregationsState>().required(),
     preview: prop<boolean>().optional(false),
+    whenEditQuery: prop<(edit: EditToQueryOptions) => void>().optional(),
     whenIntervalChange: prop<(range: { from: Date; to: Date }) => void>().optional(),
     options: prop<Option[]>().required(),
     fnOptions: prop<Option[]>().required(),
@@ -55,6 +56,7 @@ export const AggregationList = defineComponent({
             from: { date: new Date(result.from) },
             to: { date: new Date(result.to) },
           }}
+          whenEditQuery={props.whenEditQuery}
           whenIntervalChange={props.whenIntervalChange}
           options={props.options}
           fnOptions={props.fnOptions}

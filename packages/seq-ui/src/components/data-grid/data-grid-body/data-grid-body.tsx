@@ -2,7 +2,7 @@ import { prop } from "#seq-ui/lib/prop-types";
 import { Skeleton, TableBody, TableCell, TableRow } from "#seq-ui-kit";
 import { FlexRender } from "@tanstack/vue-table";
 import type { Cell, Row, RowData, Table } from "@tanstack/vue-table";
-import { defineComponent, onBeforeUnmount, ref, type VNode, watch } from "vue";
+import { defineComponent, ref, type VNode, watch } from "vue";
 import { addPx } from "../utils";
 import { cn } from "#seq-ui/lib/utils";
 
@@ -17,24 +17,19 @@ export const useDataGridBody = <T extends RowData>() => {
     },
     setup(props) {
       const lastRowRef = ref<HTMLTableRowElement>()
-      const observer = ref<IntersectionObserver>()
       const onIntersection = (entries: IntersectionObserverEntry[]) => {
         entries.forEach((entry) => {
-          if (!props.isLoading && entry.isIntersecting) {
+          if (!props.isLoading && entry.isIntersecting && entry.target === lastRowRef.value) {
             props.loadMore?.()
           }
         })
       }
 
-      watch(() => lastRowRef.value, () => {
-        observer.value = new IntersectionObserver(onIntersection)
-        if (lastRowRef.value) {
-          observer.value.observe(lastRowRef.value)
-        }
-      })
-
-      onBeforeUnmount(() => {
-        observer.value?.disconnect()
+      watch(lastRowRef, (row, _, onCleanup) => {
+        if (!row) return
+        const observer = new IntersectionObserver(onIntersection)
+        observer.observe(row)
+        onCleanup(() => observer.disconnect())
       })
 
       const renderSkeleton = () => {

@@ -3,6 +3,7 @@ import { computed, defineComponent } from "vue";
 
 import type { AggregationsState } from "#seq-ui/composables/aggregations";
 import { histogramInterval, type HistogramState } from "#seq-ui/composables/use-histogram";
+import type { EditToQueryOptions } from '#seq-ui/composables/search'
 import type { IntervalState } from "#seq-ui/composables/use-interval";
 
 import HistogramWidget from "#seq-ui-slots/HistogramWidget";
@@ -14,6 +15,7 @@ const props = {
   histogram: prop<HistogramState>().required(),
   aggregations: prop<AggregationsState>().required(),
   interval: prop<IntervalState>().required(),
+  whenEditQuery: prop<(edit: EditToQueryOptions) => void>().optional(),
 }
 
 export const LogWidgets = defineComponent({
@@ -80,6 +82,7 @@ export const LogWidgets = defineComponent({
         }
         <AggregationList
           state={props.aggregations}
+          whenEditQuery={props.whenEditQuery}
           options={options.value}
           fnOptions={fnOptions.value}
           whenIntervalChange={({ from, to }) => props.interval.setInterval({ date: from }, { date: to })}

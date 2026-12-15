@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-vue-next'
 import { Button } from '#seq-ui-kit'
 import LogTable from '#seq-ui-slots/LogTable'
 import SearchControls from '#seq-ui-slots/SearchControls'
-import type { LogSearch } from '#seq-ui/composables/search/use-log-search'
+import type { LogSearch } from '#seq-ui/composables/search'
 import { prop } from '#seq-ui/lib/prop-types'
 import { LogWidgets } from '#seq-ui/components/log-widgets/log-widgets'
 
@@ -48,6 +48,7 @@ export const MessagesLayout = defineComponent({
             histogram={logs.histogram}
             aggregations={logs.aggregations}
             interval={logs.interval}
+            whenEditQuery={logs.editQuery}
           />
           {results.warning.value && <div role="status">{results.warning.value}</div>}
           {results.isLoading.value && <div role="status" class="sr-only">Loading logs…</div>}
@@ -61,6 +62,9 @@ export const MessagesLayout = defineComponent({
               isLoading={results.isLoading.value}
               loadMore={results.loadMore}
               pinned={logs.pinned.value}
+              selectedColumns={logs.columns.selected.value}
+              whenColumnsChange={logs.columns.set}
+              whenEditQuery={logs.editQuery}
             />
           )}
           {results.isLoadingMore.value && <div role="status">Loading more logs…</div>}

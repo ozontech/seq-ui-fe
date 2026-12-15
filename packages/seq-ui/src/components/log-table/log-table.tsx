@@ -2,7 +2,7 @@ import { computed, defineComponent, onMounted, ref, type VNode } from "vue";
 import type { ExtractPublicPropTypes } from "vue";
 import { ChevronDown, ChevronUp } from "lucide-vue-next";
 import { type ColumnDef, type SortingState, type Table } from "@tanstack/vue-table";
-import type { Message as Log } from "#seq-ui/types/messages";
+import type { EditToQueryOptions, Log } from '#seq-ui/composables/search'
 import { prop } from "#seq-ui/lib/prop-types";
 import { format } from "date-fns-tz";
 
@@ -19,6 +19,9 @@ export const logTableProps = {
   loadMore: prop<() => Promise<void>>().optional(),
   setTimeDirection: prop<(value: SortDirection) => void>().optional(),
   query: prop<string>().optional(),
+  selectedColumns: prop<string[]>().optional(),
+  whenColumnsChange: prop<(names: string[]) => void>().optional(),
+  whenEditQuery: prop<(edit: EditToQueryOptions) => void>().optional(),
   pinned: prop<string[]>().optional([]),
   renderCell: prop<(key: string, item: Log) => VNode>().optional(),
   renderExpanded: prop<(item: Log, tableApi: Table<Log>) => VNode>().optional(),
@@ -41,8 +44,15 @@ export const LogTable = defineComponent({
     const DataGrid = useDataGrid<Log>()
     const DataGridColumnSettings = useDataGridColumnSettings<Log>()
 
-    const additionalColumns = computed(() => props.keywords.filter((keyword) => !['timestamp', 'message', 'actions'].includes(keyword)).map((column): ColumnDef<Log> => ({
-        accessorKey: column,
+    const additionalFields = computed(() => {
+      const fields = new Set(props.keywords.filter(name => !['timestamp', 'message', 'actions'].includes(name)))
+      const selected = props.selectedColumns?.filter(name => fields.has(name)) ?? []
+      return [...new Set([...selected, ...fields])]
+    })
+
+    const additionalColumns = computed(() => additionalFields.value.map((column): ColumnDef<Log> => ({
+        id: column,
+        accessorFn: item => item[column],
         header: () => <div class='text-left'>{column}</div>,
         enableSorting: false,
         enableResizing: true,
@@ -143,7 +153,7 @@ export const LogTable = defineComponent({
 
     const initialState = computed(() => {
       const defaultColumns = ['timestamp', 'message', 'actions'].map(column => [column, true])
-      const restColumns = props.keywords.map(column => [column, false])
+      const restColumns = additionalFields.value.map(name => [name, props.selectedColumns?.includes(name) ?? false])
 
       return {
         columnVisibility: Object.fromEntries([...restColumns, ...defaultColumns]),
@@ -183,6 +193,9 @@ export const LogTable = defineComponent({
           renderExpanded={renderExpanded}
           manualSorting={!!props.setTimeDirection}
           whenSortingChange={whenSortingChange}
+          whenVisibilityChange={visibility => props.whenColumnsChange?.(
+            additionalFields.value.filter(name => visibility[name]),
+          )}
         />
       </div>
     )

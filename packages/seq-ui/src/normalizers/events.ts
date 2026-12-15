@@ -1,6 +1,4 @@
-import { SeqapiV1ErrorCodeDto } from '#seq-ui/api/generated/seq-ui-server'
 import type { SeqapiV1EventDto } from '#seq-ui/api/generated/seq-ui-server'
-import type { FetchMessagesNormalizedData } from '#seq-ui/api/services/seq-ui-server'
 import type { Message } from '#seq-ui/types/messages'
 
 type Event = SeqapiV1EventDto
@@ -51,41 +49,6 @@ export const normalizeMessage = (event: Event): Message => {
     message: event.data?.message || '',
     _id: event.id || '',
     timestamp: zonedTime,
-  }
-}
-
-export const normalizeSearchWarning = (data?: FetchMessagesNormalizedData) => {
-  const empty = {
-    title: null,
-    message: '',
-  }
-
-  if (!data?.error) {
-    return empty
-  }
-
-  switch (data.error?.code) {
-    case SeqapiV1ErrorCodeDto.AecNo:
-      return empty
-
-    case SeqapiV1ErrorCodeDto.AecPartialResponse:
-      return {
-        title: 'Частичный ответ',
-        message: 'Не удалось получить ответ от всех шардов',
-      }
-
-    case SeqapiV1ErrorCodeDto.AecQueryTooHeavy:
-    case SeqapiV1ErrorCodeDto.AecTooManyFractionsHit:
-      return {
-        title: 'Слишком большой интервал поиска',
-        message: `Попробуйте уменьшить выбранный временной интервал (код: ${data.error.code})`,
-      }
-
-    default:
-      return {
-        title: null,
-        message: data.error.message as string,
-      }
   }
 }
 

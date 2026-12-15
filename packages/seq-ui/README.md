@@ -71,6 +71,55 @@ export default defineNuxtPlugin(() => {
   Слот хоста может использовать логику ядра: компоненты (`#seq-ui/components/...`, например `ExpressionInput` с `bare`),
   сторы, хелперы и `useLogActions` (пермалинк, копирование JSON, соседние сообщения).
 
+## Публичный интерфейс поиска
+
+После подключения слоя импортируйте контроллер, функции маршрутизации и типы из `#seq-ui/composables/search`. Готовый макет доступен как `MessagesLayout` из `#seq-ui/components/layout/messages`. Для своей страницы достаточно создать один контроллер в `setup` и передать его макету.
+
+```vue
+<script setup lang="ts">
+import { useLogSearch, useSearchMetadata, useSearchRoute, type SearchSpec } from '#seq-ui/composables/search'
+import { MessagesLayout } from '#seq-ui/components/layout/messages'
+
+useSearchMetadata()
+const search = useLogSearch({ navigation: useSearchRoute(), columnStorageKey: 'columns' })
+const preset: SearchSpec = { expression: 'message:"error"', range: { from: 900, to: 0 } }
+</script>
+
+<template>
+  <div class="seq-ui">
+    <button @click="search.submitSpec(preset)">Last 15 minutes</button>
+    <MessagesLayout :search="search" />
+  </div>
+</template>
+```
+
+Вызовите `useSearchMetadata()` один раз на странице для загрузки полей, закреплённых полей, настроек и лимитов. Он возвращает `isLoading` и `error`. Для нескольких блоков с одним источником справочники и профиль общие. Для готовой страницы слоя всё это уже сделано. При замене слота берите его параметры из props, иначе второй контроллер может повторить запрос.
+
+### Контракт одного блока
+
+`useLogSearch(options?: LogSearchOptions)` возвращает `LogSearch`. Реактивные значения читаются через `.value`. Для изменений вызывайте команды контроллера. Состояние исполнения, клиент запроса и механизмы отмены остаются внутри экземпляра.
+
+| Область | Чтение и команды |
+|---|---|
+| Редактор | `draft`, `setQuery(text)` и `editQuery({ type, key, value })`. Для `type` допустимы `'add'` и `'exclude'`. Передавайте имя поля из справочника и исходное значение. Ввод изменяет только черновик |
+| Запуск | `submitSearch(text?)` принимает текст из слота или текущий черновик. `submitSpec(spec)` применяет готовое выражение и интервал за один запуск. `interval.setInterval(from, to)` готовит первый запуск, после него применяет черновик |
+| Параметры | `applied` содержит последний принятый `SearchSpec` или `null`. В `TimeRange` обе границы задаются секундами назад либо обе строками ISO. Для относительного интервала повторный запуск заново определяет время |
+| Выполнение | `run` содержит неизменяемый `SearchRun` или `null`. Используйте `run.value.requestQuery`, `from` и `to` для действий над видимой выборкой. Идентификатор запуска уникален внутри экземпляра. Пока источник недоступен, проверяйте `waitingForContext` |
+| Строки | `results.phase` принимает `idle`, `loading`, `ready`, `empty` или `error`. Доступны `data`, `total`, `warning`, `error`, `loadMoreError`, `isLoading`, `isLoadingMore`, `hasMore`, `timeDirection`. Команды — `setTimeDirection(order)`, `loadMore()`, `retry()`. Предупреждение может сопровождать данные |
+| Колонки | `columns.selected`, `set(names)`, `toggle(name)`, `moveToStart(name)` управляют дополнительными полями. По умолчанию выбор локален. Для сохранения передайте свой `columnStorageKey` в адаптер хранилища через опции контроллера. Основная страница использует `columns` |
+| Виджеты | `widgets` содержит только конфигурацию. `histogram.changeVisibility(visible)` и `histogram.fetchHistogram()` управляют гистограммой. Для агрегаций используйте `aggregations.widgets`, `setAggregations(list)`, `refresh(id)` и `move(id, delta)`. ID агрегации локален. При сохранении копируйте только конфигурацию |
+| Представление | `keywords`, `pinned` и `functions` доступны своему макету. Готовые секции и типы props доступны через `#seq-ui-slots`. Исходное представление для декоратора импортируйте напрямую из `#seq-ui/slots/SearchControls` или соответствующего файла слота |
+
+### Навигация и контекст
+
+- Без `navigation` контроллер не читает и не пишет URL. Создавайте такой экземпляр в каждом компоненте блока с постоянным Vue-ключом. При размонтировании компонент отменяет свои запросы. Для программного создания в `effectScope` вызовите `scope.stop()` при удалении блока.
+- `useSearchRoute()` подключает Vue Router. Стартовый экран соответствует отсутствию выражения. Ссылка `?q=` запускает пустой запрос. Старые ссылки с гистограммой или валидной агрегацией тоже запускают поиск. Изменённый поиск использует push, повтор выполняется на месте, изменения виджетов используют replace.
+- Для другого формата параметров передайте `SearchCodec` в `useSearchRoute(codec)`. Примером служит `standaloneCodec`. Для управления навигацией из хоста передайте `SearchNavigation`. Его `current` возвращает подтверждённый `SearchLocation` или `undefined` вне страницы. Методы `push(spec, widgets)` и `replaceWidgets(widgets)` должны отражать успешный переход в `current`. Для нескольких блоков единый адаптер страницы распределяет параметры по ID. Два контроллера с одним набором URL-ключей будут читать один поиск.
+- `getClient()` вызывается на каждый запуск и возвращает `SearchClient` с методами `fetchMessages`, `fetchHistogram` и `fetchAggregationsChunk`. При смене источника передавайте реактивный `contextKey`. Значение `null` останавливает выполнение до готовности клиента. Новый ключ перезапускает применённый поиск. Не включайте токены в ключ. Адаптеры приложения остаются общими. Отдельный клиент блока сам по себе не изолирует справочники разных источников.
+- Для детерминированных тестов передайте `now: () => timestampMs`. Момент вычисляется один раз на запуск.
+
+Внутренние файлы исполнения, старые импорты поиска через реестр, типы черновой реализации дашборда и вспомогательные функции маршрута не входят в контракт. Для загрузки одного события отдельно доступен `useLogById` из `#seq-ui/composables/use-log-by-id`.
+
 ## Стили
 
 - `dist/seq-ui.css` собирается заранее (`npm run build:css`, в разработке `npm run dev:css`), хосту Tailwind не нужен.

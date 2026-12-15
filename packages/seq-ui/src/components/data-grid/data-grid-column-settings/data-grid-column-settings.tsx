@@ -4,7 +4,7 @@ import { Input } from "#seq-ui-kit";
 import type { HeaderContext, RowData } from "@tanstack/vue-table";
 import { Settings } from "lucide-vue-next";
 import { PopoverTrigger } from "reka-ui";
-import { computed, defineComponent, ref } from "vue";
+import { computed, defineComponent, ref, useId } from "vue";
 
 export const useDataGridColumnSettings = <T extends RowData>() => {
   const DataGridColumnSettings = defineComponent({
@@ -13,6 +13,7 @@ export const useDataGridColumnSettings = <T extends RowData>() => {
       headerContext: prop<HeaderContext<T, unknown>>().required(),
     },
     setup(props) {
+      const prefix = useId()
       const search = ref('')
 
       const columns = computed(() => {
@@ -29,7 +30,7 @@ export const useDataGridColumnSettings = <T extends RowData>() => {
 
       return () => (
         <Popover>
-          <PopoverTrigger class="w-full flex justify-center align-middle cursor-pointer">
+          <PopoverTrigger aria-label="Select columns" class="w-full flex justify-center align-middle cursor-pointer">
             <Settings size={18} />
           </PopoverTrigger>
           <PopoverContent>
@@ -43,13 +44,14 @@ export const useDataGridColumnSettings = <T extends RowData>() => {
               {columns.value.map(column => (
                 <div
                   class="flex gap-[4px] px-[0px] py-[4px] cursor-pointer"
-                  onClick={() => column.toggleVisibility()}
+                  key={column.id}
                 >
                   <Checkbox
-                    id={`column-${column.id}`}
+                    id={`${prefix}-column-${column.id}`}
                     value={column.getIsVisible()}
+                    whenChange={() => column.toggleVisibility()}
                   />
-                  <Label for={`column-${column.id}`}>
+                  <Label for={`${prefix}-column-${column.id}`}>
                     {column.id}
                   </Label>
                 </div>

@@ -9,25 +9,11 @@ export const LS_COLUMNS_KEY = 'columns'
 
 export const useConfigStore = defineStore('seq-ui/config', () => {
 	const completedTours = ref <Record<string, boolean>>({})
-	const selectedColumns = ref<string[]>([])
-	const fields = ref<string[]>([])
 	const logsLifespan = ref<number | undefined>()
 	const exportLimit = ref(100_000)
 
 	const setCompletedTours = (tours: Record<string, boolean>) => {
 		completedTours.value = tours
-	}
-
-	const setSelectedColumns = (columns: string[], shouldAddColumn = false) => {
-		if (!shouldAddColumn) {
-			selectedColumns.value = fields.value.length > 0 ? fields.value : columns
-			return
-		}
-		selectedColumns.value = columns
-	}
-
-	const setFields = (currentFields: string[]) => {
-		fields.value = currentFields
 	}
 
 	const loadConfig = () => {
@@ -37,18 +23,8 @@ export const useConfigStore = defineStore('seq-ui/config', () => {
     }
 	}
 
-	const loadDashboardColumns = () => {
-		let result: string[] | undefined = fields.value
-		if (!result.length) {
-			result = selectedColumns.value.length ? selectedColumns.value : useSeqUi().storage.get(LS_COLUMNS_KEY)?.split(',')
-		}
-		setSelectedColumns(result && result[0].length ? result : [])
-	}
-
 	const fetchLimits = async () => {
 		const limits = await getApi().seqUiServer.getLimits()
-		// TODO
-		// useAggregations().limit.value = limits.maxAggregationsPerRequest || 1
 		exportLimit.value = limits.maxExportLimit || 100_000
 	}
 
@@ -59,15 +35,10 @@ export const useConfigStore = defineStore('seq-ui/config', () => {
 
 	return {
 		completedTours,
-		selectedColumns,
-		fields,
 		logsLifespan,
 		exportLimit,
 		setCompletedTours,
-		setSelectedColumns,
-		setFields,
 		loadConfig,
-		loadDashboardColumns,
 		fetchLimits,
 		fetchLogsLifespan,
 	}

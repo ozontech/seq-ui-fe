@@ -1,2 +1,16 @@
-export * from './use-interval'
-export * from './use-query'
+// Supported search entry point for Vue pages and Nuxt hosts.
+// Execution handles, request queues and per-run clients stay private.
+export { useLogSearch, type LogSearch, type LogSearchOptions } from './use-log-search'
+export { useSearchMetadata } from './use-search-metadata'
+export { useSearchRoute, standaloneCodec, type SearchCodec } from './use-search-route'
+export { defaultRange, parseRange, resolveRange, type TimeRange } from './range'
+export type {
+  SearchClient, SearchLocation, SearchNavigation, SearchPhase, SearchRun, SearchSpec, WidgetConfig,
+} from './search-state'
+export type { AggregationsState } from '../aggregations'
+export type { HistogramState } from '../use-histogram'
+export type { IntervalState } from '../use-interval'
+export type { AggregationConfig, AggregationView, AggregationResult } from '#seq-ui/types/aggregations'
+export type { EditToQueryOptions } from '#seq-ui/types/input'
+export type { Log } from '#seq-ui/types/messages'
+export type { SortDirection } from '#seq-ui/types/shared'

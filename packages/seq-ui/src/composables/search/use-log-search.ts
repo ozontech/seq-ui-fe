@@ -8,11 +8,13 @@ import { useTokensStore } from '#seq-ui/stores/tokens'
 import { useProfileStore } from '#seq-ui/stores/profile'
 import { SeqapiV1AggregationFuncDto } from '#seq-ui/api/generated/seq-ui-server'
 import { defaultFrom } from '#seq-ui/constants/search'
+import type { EditToQueryOptions } from '#seq-ui/types/input'
 import type { Duration } from '#seq-ui/types/duration'
 import { useAggregations } from '../aggregations'
 import { useInterval } from '../use-interval'
 import { useHistogram } from '../use-histogram'
-import { resolveRange, toDuration, toRange } from './range'
+import { parseRange, resolveRange, toDuration, toRange } from './range'
+import { useLogColumns } from './use-log-columns'
 import { useLogResults } from './use-log-results'
 import type { SearchClient, SearchExecution, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
 
@@ -23,6 +25,7 @@ export type LogSearchOptions = {
   getClient?: () => SearchClient
   // Set to null while the host is switching to a new source or session.
   contextKey?: MaybeRefOrGetter<string | null>
+  columnStorageKey?: string
   now?: () => number
 }
 
@@ -30,6 +33,7 @@ export function useLogSearch({
   navigation,
   getClient = () => getApi().seqUiServer,
   contextKey,
+  columnStorageKey,
   now = Date.now,
 }: LogSearchOptions = {}) {
   const { keywords: keywordList } = storeToRefs(useTokensStore())
@@ -39,22 +43,32 @@ export function useLogSearch({
 
   const draft = ref('')
   const picker = useInterval()
+  const columns = useLogColumns(columnStorageKey)
   const applied = shallowRef<SearchSpec | null>(null)
   const active = shallowRef<SearchExecution | null>(null)
   const run = computed(() => active.value?.run ?? null)
   const histogram = useHistogram(active)
   const aggregations = useAggregations(active)
-  const results = useLogResults(active, histogram)
+  const { results, reset, reload } = useLogResults(active, histogram)
   const waitingForContext = computed(() => !!applied.value && !run.value)
   const widgets = computed<WidgetConfig>(() => ({
     histogram: histogram.visible.value,
-    aggregations: aggregations.aggregations.value,
+    aggregations: aggregations.controls.aggregations.value,
   }))
 
   function setQuery(value: string) {
     draft.value = value
   }
 
+  function editQuery({ type, key, value }: EditToQueryOptions) {
+    const escaped = value.replace(/[\t\r\n]/g, '').replace(/["\\]/g, '\\$&')
+    const clause = `${type === 'exclude' ? 'NOT ' : ''}${key}:"${escaped}"`
+    const text = draft.value.trim()
+    const base = /\bOR\b/i.test(text) ? `(${text})` : text
+    setQuery(base ? `${base} AND ${clause}` : clause)
+  }
+
+  let disposed = false
   let runId = 0
   let contextId = 0
   let lifetime: AbortController | undefined
@@ -65,7 +79,7 @@ export function useLogSearch({
     const key = toValue(contextKey)
     if (!spec || key === null) {
       active.value = null
-      results.reset()
+      reset()
       aggregations.clearAggregationsData()
       return
     }
@@ -81,8 +95,8 @@ export function useLogSearch({
     })
     lifetime = new AbortController()
     active.value = { run: snapshot, client: getClient(), signal: lifetime.signal }
-    void results.reload()
-    void aggregations.fetchAggregations()
+    void reload()
+    void aggregations.controls.fetchAggregations()
   }
 
   function apply(spec: SearchSpec | null) {
@@ -93,7 +107,10 @@ export function useLogSearch({
     restart(applied.value)
   }
 
-  onScopeDispose(() => restart(null))
+  onScopeDispose(() => {
+    disposed = true
+    restart(null)
+  })
 
   // Never reuse a previous user's rows, cursor or client in the next context.
   watch([
@@ -106,9 +123,10 @@ export function useLogSearch({
     restart(applied.value)
   })
 
-  function submit(expression: string, from: Duration, to: Duration) {
+  function submitSpec({ expression, range }: SearchSpec) {
+    if (disposed) return
     setQuery(expression)
-    const spec = { expression, range: toRange(from, to) }
+    const spec = { expression, range: parseRange(String(range.from), String(range.to)) }
     // A changed URL starts the search only after navigation succeeds.
     if (navigation && !isEqual(spec, applied.value)) {
       return navigation.push(spec, widgets.value)
@@ -118,13 +136,13 @@ export function useLogSearch({
   }
 
   function submitSearch(expression = draft.value) {
-    return submit(expression, picker.from.value, picker.to.value)
+    return submitSpec({ expression, range: toRange(picker.from.value, picker.to.value) })
   }
 
   const interval = {
     ...picker,
     setInterval(from: Duration = defaultFrom(), to: Duration = {}) {
-      if (applied.value) submit(draft.value, from, to)
+      if (applied.value) submitSpec({ expression: draft.value, range: toRange(from, to) })
       else picker.setInterval(from, to)
     },
     toDates() {
@@ -146,7 +164,7 @@ export function useLogSearch({
         picker.setInterval(toDuration(range.from), toDuration(range.to))
         apply(expression === null ? null : { expression, range })
       } else {
-        histogram.changeVisibility(config.histogram)
+        histogram.controls.changeVisibility(config.histogram)
       }
     }, { immediate: true })
 
@@ -159,7 +177,11 @@ export function useLogSearch({
   }
 
   return {
-    keywords, functions, pinned, draft, run, waitingForContext, interval, histogram, aggregations,
-    setQuery, submitSearch, results,
+    keywords, functions, pinned, columns, interval, widgets, results,
+    draft: computed(() => draft.value),
+    applied: computed(() => applied.value),
+    run, waitingForContext, setQuery, editQuery, submitSearch, submitSpec,
+    histogram: histogram.controls,
+    aggregations: aggregations.controls,
   }
 }

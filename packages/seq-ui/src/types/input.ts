@@ -37,8 +37,6 @@ export interface Option<T = string> {
 	readonly index?: number
 }
 
-export type IntervalType = 'absolute' | 'relative'
-
 export type EditToQueryOptions = {
 	type: 'add' | 'exclude'
 	key: string

@@ -9,7 +9,7 @@ import type { ActiveSearch } from './search/search-state'
 import { aggregationConfig } from './search/widget-config'
 import { useAggregationResults } from './search/use-aggregation-results'
 
-export type AggregationsState = ReturnType<typeof useAggregations>
+export type AggregationsState = ReturnType<typeof useAggregations>['controls']
 
 function sameRequest(a: AggregationConfig, b: AggregationConfig) {
   const request = (config: AggregationConfig) => ({
@@ -184,12 +184,13 @@ export const useAggregations = (active: ActiveSearch) => {
     return updateAggregation(value)
   }
 
-  return {
+  const controls = {
     aggregations, filteredAggregations: aggregations, widgets, aggregationsData, aggregationFns,
     error, hasErrors, limit, setLimit, aggregationEditIndex, setAggregationEditIndex,
-    setAggregations, changeOrder, move, creating, createAggregation, addAggregation: pushAggregation,
+    setAggregations: (list: AggregationConfig[]) => setAggregations(list), changeOrder, move, creating, createAggregation, addAggregation: pushAggregation,
     updateAggregation, deleteAggregation, pushAggregation, saveAggregation,
-    clearAggregations: () => setAggregations([]), clearAggregationsData, fetchAggregations,
+    clearAggregations: () => setAggregations([]), fetchAggregations,
     refresh, preview, previewAggregation, clearPreview, enabled,
   }
+  return { controls, clearAggregationsData, setAggregations }
 }

@@ -46,6 +46,20 @@ test('search expands a log and opens its permalink under the host prefix', async
   await expect(await popup).toHaveURL(/\/seq\/logs\/event-1$/)
 })
 
+test('surrounding a log without a service executes an empty query under the host prefix', async ({ page }) => {
+  await page.goto('/seq/logs/event-1?env=test')
+  await page.getByText('Show surrounding messages', { exact: true }).click()
+  const popup = page.waitForEvent('popup')
+  await page.getByText('5 seconds', { exact: true }).click()
+  const logs = await popup
+  await expect(logs.getByText('Fixture log', { exact: true })).toBeVisible()
+  const url = new URL(logs.url())
+  expect(url.pathname).toBe('/seq')
+  expect(Object.fromEntries(url.searchParams)).toMatchObject({
+    env: 'test', q: '', from: '2026-01-01T09:59:55.000Z', to: '2026-01-01T10:00:05.000Z',
+  })
+})
+
 test('a direct log URL renders the host field and preserves the default fields', async ({ page }) => {
   const requests: string[] = []
   page.on('request', (request) => {
@@ -177,6 +191,47 @@ test('leaving search cancels the active aggregation and drops queued groups', as
   expect(calls.map(call => call.postDataJSON().query)).toEqual(['first'])
 })
 
+test('a host can reorder and dispose independent searches without sharing drafts, requests or columns', async ({ page }) => {
+  const calls: Request[] = []
+  await page.route('**/seqapi/v1/search', route => {
+    calls.push(route.request())
+    const { query } = route.request().postDataJSON()
+    if (query === 'from-host') return
+    return route.fulfill({ json: { events: [{ ...event, data: { message: 'row ' + query } }] } })
+  })
+  await page.goto('/blocks?q=unrelated#keep')
+  const alpha = page.getByRole('region', { name: 'alpha OR beta' })
+  const gamma = page.getByRole('region', { name: 'gamma' })
+  await expect(alpha.getByText('row alpha OR beta')).toBeVisible()
+  await expect(gamma.getByText('row gamma')).toBeVisible()
+  const durations = calls.map(call => {
+    const { query, from, to } = call.postDataJSON()
+    return [query, Date.parse(to) - Date.parse(from)]
+  })
+  expect(Object.fromEntries(durations)).toEqual({ 'alpha OR beta': 600000, gamma: 60000 })
+
+  await alpha.getByText('Exclude field').click()
+  await alpha.getByText('Toggle trace').click()
+  await page.getByText('Reverse blocks').click()
+  await expect(alpha.locator('.cm-content')).toHaveText('(alpha OR beta) AND NOT service:"a\\"bc"')
+  await expect(gamma.locator('.cm-content')).toHaveText('gamma')
+  await expect(alpha.locator('output')).toHaveText('trace_id')
+  await expect(gamma.locator('output')).toBeEmpty()
+  expect(calls).toHaveLength(2)
+
+  const pending = page.waitForRequest(request =>
+    request.url().endsWith('/search') && request.postDataJSON().query === 'from-host')
+  await gamma.getByText('Run preset').click()
+  const request = await pending
+  const cancelled = page.waitForEvent('requestfailed', failed => failed === request)
+  await page.getByText('Remove first').click()
+  await cancelled
+  await expect(gamma).toHaveCount(0)
+  await expect(alpha.getByText('row alpha OR beta')).toBeVisible()
+  await expect(page).toHaveURL(/\/blocks\?q=unrelated#keep$/)
+  expect(calls).toHaveLength(3)
+})
+
 test.describe('log search', () => {
   function trackSearches(page: Page) {
     const searches: Request[] = []
@@ -195,6 +250,25 @@ test.describe('log search', () => {
       const data = { message: result(query) }
       return route.fulfill({ json: { events: [{ ...event, data }], total: '1' } })
     })
+  })
+
+  test('extra columns survive a reload without starting another search on selection', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.route('**/seqapi/v1/fields', route => route.fulfill({
+      json: { fields: [{ name: 'trace.id', type: 'keyword' }] },
+    }))
+    await page.goto('/seq?q=columns')
+    await expect(page.getByText(result('columns'))).toBeVisible()
+    const field = page.locator('thead').getByText('trace.id', { exact: true })
+    await expect(field).toHaveCount(0)
+    await page.getByRole('button', { name: 'Select columns' }).click()
+    await page.getByText('trace.id', { exact: true }).click()
+    await page.keyboard.press('Escape')
+    await expect(field).toBeVisible()
+    expect(searches).toHaveLength(1)
+    await page.reload()
+    await expect(field).toBeVisible()
+    expect(searches).toHaveLength(2)
   })
 
   test('empty Enter, draft, repeat, back and forward use one history entry per search', async ({ page }) => {

@@ -4,7 +4,7 @@ import type { FetchMessagesNormalizedData } from '#seq-ui/api/services/seq-ui-se
 import { DEFAULT_LIMIT } from '#seq-ui/constants/search'
 import type { Message } from '#seq-ui/types/messages'
 import type { Histogram, SortDirection } from '#seq-ui/types/shared'
-import { histogramInterval, type HistogramState } from '../use-histogram'
+import { histogramInterval, type useHistogram } from '../use-histogram'
 import type { ActiveSearch, SearchPhase } from './search-state'
 
 function responseStatus({ partialResponse, error }: FetchMessagesNormalizedData) {
@@ -19,7 +19,7 @@ function responseStatus({ partialResponse, error }: FetchMessagesNormalizedData)
   return {}
 }
 
-export function useLogResults(active: ActiveSearch, histogram: HistogramState) {
+export function useLogResults(active: ActiveSearch, histogram: ReturnType<typeof useHistogram>) {
   const phase = ref<SearchPhase>('idle')
   const data = shallowRef<Message[]>([])
   const total = ref<number>()
@@ -128,7 +128,10 @@ export function useLogResults(active: ActiveSearch, histogram: HistogramState) {
   }
 
   return {
-    phase, data, total, timeDirection, isLoading, isLoadingMore, hasMore, error, loadMoreError,
-    warning, reset, reload, setTimeDirection, loadMore, retry,
+    reset, reload,
+    results: {
+      phase, data, total, timeDirection, isLoading, isLoadingMore, hasMore, error, loadMoreError,
+      warning, setTimeDirection, loadMore, retry,
+    },
   }
 }

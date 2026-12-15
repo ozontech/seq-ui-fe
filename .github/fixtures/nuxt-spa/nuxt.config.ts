@@ -6,6 +6,7 @@ export default defineNuxtConfig({
   seqUi: {
     basePath: '/seq',
     slots: {
+      SearchControls: '~/components/HostSearchControls',
       LogFieldValue: '~/components/TraceField.vue',
     },
   },

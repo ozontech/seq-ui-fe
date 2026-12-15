@@ -40,6 +40,7 @@ export const useDataGrid = <T extends RowData>() => {
       manualSorting: prop<boolean>().optional(false),
       loadMore: prop<() => void>().optional(),
       renderExpanded: prop<(item: T, tableApi: TanstackTable<T>) => VNode>().optional(),
+      whenVisibilityChange: prop<(state: VisibilityState) => void>().optional(),
       whenSortingChange: prop<(state: SortingState, changeSorting: (state: SortingState) => void) => void>().optional(),
     },
     setup(props) {
@@ -60,7 +61,7 @@ export const useDataGrid = <T extends RowData>() => {
 
       const tableApi = useVueTable<T>({
         data,
-        columns: columns.value,
+        get columns() { return columns.value },
         columnResizeMode: 'onChange',
         getCoreRowModel: getCoreRowModel(),
         manualSorting: props.manualSorting,
@@ -68,7 +69,10 @@ export const useDataGrid = <T extends RowData>() => {
         getFilteredRowModel: getFilteredRowModel(),
         getExpandedRowModel: getExpandedRowModel(),
         onColumnSizingChange: updaterOrValue => valueUpdater(updaterOrValue, columnSizing),
-        onColumnVisibilityChange: updaterOrValue => valueUpdater(updaterOrValue, columnVisibility),
+        onColumnVisibilityChange: updaterOrValue => {
+          valueUpdater(updaterOrValue, columnVisibility)
+          props.whenVisibilityChange?.(columnVisibility.value)
+        },
         onColumnPinningChange: updaterOrValue => valueUpdater(updaterOrValue, columnPinning),
         onSortingChange: whenSortingChange,
         onExpandedChange: updaterOrValue => valueUpdater(updaterOrValue, expanded),
@@ -87,13 +91,11 @@ export const useDataGrid = <T extends RowData>() => {
         if (!rows.length) expanded.value = {}
       })
 
-      watch(columns, (columns) => {
+      watch(columns, () => {
         const newVisibility = props.initialState?.columnVisibility
         if (newVisibility) {
           columnVisibility.value = newVisibility
         }
-
-        tableApi.setOptions((prev) => ({ ...prev, columns }))
       })
 
       return () => (

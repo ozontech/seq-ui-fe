@@ -9,7 +9,7 @@ export type TimeRange =
   | Readonly<{ from: number; to: number }>
   | Readonly<{ from: string; to: string }>
 
-export const defaultRange = { from: durationToSeconds(defaultFrom()), to: 0 }
+export const defaultRange = Object.freeze({ from: durationToSeconds(defaultFrom()), to: 0 })
 
 export function parseRange(from: string | undefined, to: string | undefined): TimeRange {
   const start = from ?? String(defaultRange.from)
