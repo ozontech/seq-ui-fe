@@ -1,12 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import axios, { AxiosError } from 'axios'
+import axios from 'axios'
 import { Api, SeqapiV1AggregationFuncDto, SeqapiV1OrderDto, type SeqapiV1AggregationQueryDto, type SeqapiV1AggregationTsQueryDto } from '../generated/seq-ui-server'
 import { normalizeEvent, normalizeMessage } from '#seq-ui/normalizers/events'
 import type { NoDataAg } from '#seq-ui/composables/aggregations'
 import { normalizeAggregation, normalizeAggregationTS, type NormalizedAggregationTSType, type NormalizedAggregationType } from '#seq-ui/normalizers/aggregations'
 import type { Message, Order } from '#seq-ui/types/messages'
 import { HandleErrorDecorator, ServiceHandleError } from '../base/error-handler'
-import { useSeqUi } from '#seq-ui/adapters'
 import { normalizeBuckets } from '#seq-ui/normalizers/bucket'
 
 export type FetchMessagesNormalizedData = Awaited<ReturnType<InstanceType<typeof SeqUiServerService>['fetchMessages']>>
@@ -33,42 +32,31 @@ export class SeqUiServerService extends Api {
     to?: string
     interval?: string
     order?: Order
-  }) {
+  }, signal?: AbortSignal) {
     const orderEnumed = order === 'asc'
       ? SeqapiV1OrderDto.OASC
       : order === 'desc'
         ? SeqapiV1OrderDto.ODESC
         : undefined
 
-    try {
-      const { data: { total, events, histogram, partialResponse, error } } = await this.seqapiV1Search({
-        query,
-        from,
-        to,
-        limit,
-        offset,
-        order: orderEnumed,
-        histogram: {
-          interval,
-        },
-      })
+    const { data: { total, events, histogram, partialResponse, error } } = await this.seqapiV1Search({
+      query,
+      from,
+      to,
+      limit,
+      offset,
+      order: orderEnumed,
+      histogram: {
+        interval,
+      },
+    }, { signal })
 
-      return {
-        total: Number(total),
-        histogram: normalizeBuckets(histogram?.buckets || []),
-        events: (events ?? []).map(normalizeMessage),
-        partialResponse,
-        error,
-      }
-    } catch (e) {
-      useSeqUi().logger.error(e)
-      const message = (e as AxiosError<{ message?: string }>).response?.data?.message
-      useSeqUi().notify.error(message || (e as Error).message)
-      return {
-        total: 0,
-        histogram: normalizeBuckets([]),
-        events: [] as Message[]
-      }
+    return {
+      total: Number(total),
+      histogram: normalizeBuckets(histogram?.buckets || []),
+      events: (events ?? []).map(normalizeMessage),
+      partialResponse,
+      error,
     }
   }
 

@@ -16,6 +16,7 @@ export const AggregationList = defineComponent({
     data: prop<(Aggregation['data'] | null)[]>().required(),
     disable: prop<boolean>().optional(false),
     intervalParams: prop<{ from: Duration; to: Duration }>().optional(),
+    whenIntervalChange: prop<(range: { from: Date; to: Date }) => void>().optional(),
     firstSearch: prop<boolean>().optional(),
     field: prop<string>().optional(),
     fn: prop<string>().optional(),
@@ -65,6 +66,7 @@ export const AggregationList = defineComponent({
               data={props.data[index]}
               index={index}
               intervalParams={props.intervalParams}
+              whenIntervalChange={props.whenIntervalChange}
               fn={aggregation.fn}
               field={aggregation.field}
               groupBy={aggregation.groupBy}

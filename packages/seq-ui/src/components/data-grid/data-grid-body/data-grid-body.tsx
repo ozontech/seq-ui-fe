@@ -136,7 +136,7 @@ export const useDataGridBody = <T extends RowData>() => {
 
       const renderRows = (rows: Row<T>[]) => {
         if (rows.length === 0) {
-          return renderEmpty()
+          return props.isLoading ? null : renderEmpty()
         }
 
         return rows.map(renderRow)

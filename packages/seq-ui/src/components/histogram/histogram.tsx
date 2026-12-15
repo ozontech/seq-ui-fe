@@ -1,6 +1,7 @@
 import { prop } from "#seq-ui/lib/prop-types";
 import { defineComponent } from "vue";
 import { HistogramChart, type ChartRenderTooltip, type HistogramChartProps } from '#seq-ui/vendor/charts'
+import { chartSelection } from '#seq-ui/helpers/chart-selection'
 import { useDark } from "@vueuse/core";
 import { formatDate, secondsToMilliseconds } from 'date-fns'
 
@@ -16,7 +17,7 @@ export const Histogram = defineComponent({
   setup(props) {
     const renderPlaceholder = () => (
       <div class="w-full h-full flex justify-center items-center text-sm text-muted-foreground">
-        Data doesn't requested
+        No histogram data.
       </div>
     )
 
@@ -38,12 +39,14 @@ export const Histogram = defineComponent({
       )
     }
 
+    const hooks = chartSelection((from, to) => props.whenZoom(from, to))
     const renderHistogram = () => (
       <HistogramChart
         data={{
           dataset: props.data
         }}
         timeParams={props.timeParams}
+        hooks={hooks}
         height={300}
         colors={{ scaleLabel: isDark.value ? 'white' : 'black'}}
         renderTooltip={renderTooltip}

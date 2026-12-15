@@ -1,4 +1,4 @@
-import { expect, test, type Request } from '@playwright/test'
+import { expect, test, type Page, type Request } from '@playwright/test'
 
 const event = {
   id: 'event-1',
@@ -99,4 +99,274 @@ test('a failed log request can be retried without navigating away', async ({ pag
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(page.getByText('Fixture log', { exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test.describe('log search', () => {
+  function trackSearches(page: Page) {
+    const searches: Request[] = []
+    page.on('request', request => {
+      if (request.url().endsWith('/search')) searches.push(request)
+    })
+    return searches
+  }
+
+  const start = 'Search logs'
+  const result = (query: string) => `Result for [${query}]`
+
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/seqapi/v1/search', route => {
+      const { query } = route.request().postDataJSON()
+      const data = { message: result(query) }
+      return route.fulfill({ json: { events: [{ ...event, data }], total: '1' } })
+    })
+  })
+
+  test('empty Enter, draft, repeat, back and forward use one history entry per search', async ({ page }) => {
+    const queries: string[] = []
+    page.on('request', request => {
+      if (request.url().endsWith('/search')) queries.push(request.postDataJSON().query)
+    })
+    await page.goto('/seq?env=test#keep')
+    const editor = page.locator('.cm-content')
+    const idle = page.getByRole('heading', { name: start })
+    const button = page.getByRole('button', { name: 'Search', exact: true })
+    await expect(idle).toBeVisible()
+    await expect(page.getByText('No results.')).toHaveCount(0)
+    expect(queries).toEqual([])
+
+    await editor.press('Enter')
+    await expect(page.getByText(result(''))).toBeVisible()
+    await expect(page).toHaveURL(/\/seq\?env=test&q=#keep$/)
+    await editor.pressSequentially('alpha')
+    await expect(editor).toHaveText('alpha')
+    await expect(page).toHaveURL(/\/seq\?env=test&q=#keep$/)
+    await expect(page.getByText(result(''))).toBeVisible()
+    expect(queries).toEqual([''])
+
+    await button.click()
+    await expect(page.getByText(result('alpha'))).toBeVisible()
+    await expect(page).toHaveURL(/\/seq\?env=test&q=alpha#keep$/)
+    await button.click()
+    await expect.poll(() => queries.length).toBe(3)
+    await expect(page.getByText(result('alpha'))).toBeVisible()
+    await page.goBack()
+    await expect(page.getByText(result(''))).toBeVisible()
+    await expect(editor).not.toContainText('alpha')
+    await page.goBack()
+    await expect(idle).toBeVisible()
+    await page.goForward()
+    await expect(page.getByText(result(''))).toBeVisible()
+    await page.goForward()
+    await expect(editor).toHaveText('alpha')
+    await expect(page.getByText(result('alpha'))).toBeVisible()
+    expect(queries).toEqual(['', 'alpha', 'alpha', '', '', 'alpha'])
+  })
+
+  test('the range prepares the first search and submits the draft after that', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.goto('/seq')
+    const editor = page.locator('.cm-content')
+    await page.getByRole('button', { name: 'Last 5 minutes', expanded: false }).click()
+    await page.getByText('Last 15 minutes', { exact: true }).click()
+    await page.getByRole('button', { name: 'Submit' }).click()
+    await expect(page.getByRole('heading', { name: start })).toBeVisible()
+    await expect(page).toHaveURL(/\/seq$/)
+    expect(searches).toHaveLength(0)
+    await editor.pressSequentially('one')
+    await editor.press('Enter')
+    await expect(page.getByText(result('one'))).toBeVisible()
+    const first = searches[0].postDataJSON()
+    expect(Date.parse(first.to) - Date.parse(first.from)).toBe(900000)
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('two')
+    await page.getByRole('button', { name: 'Last 15 minutes', expanded: false }).click()
+    await page.getByText('Last hour', { exact: true }).click()
+    await page.getByRole('button', { name: 'Submit' }).click()
+    await expect(page.getByText(result('two'))).toBeVisible()
+    await expect(page).toHaveURL(/q=two&from=3600$/)
+    await page.goBack()
+    await expect(editor).toHaveText('one')
+    await expect(page.getByRole('button', { name: 'Last 15 minutes', expanded: false })).toBeVisible()
+    await expect(page.getByText(result('one'))).toBeVisible()
+    expect(searches.map(request => request.postDataJSON().query)).toEqual(['one', 'two', 'one'])
+  })
+
+  test('legacy widget links start once and ignore invalid aggregation records', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.goto('/seq?ag=bad&ag=null&histogram=false')
+    await expect(page.getByRole('heading', { name: start })).toBeVisible()
+    expect(searches).toHaveLength(0)
+    await page.goto('/seq?histogram=true')
+    await expect(page.getByText(result(''))).toBeVisible()
+    expect(searches[0].postDataJSON().histogram.interval).toBeTruthy()
+
+    const ag = encodeURIComponent(JSON.stringify({ field: 'message', fn: 'count' }))
+    const aggregation = page.waitForRequest('**/seqapi/v1/aggregation')
+    await page.route('**/seqapi/v1/aggregation', route => route.fulfill({ json: { aggregations: [{ buckets: [] }] } }))
+    await page.goto(`/seq?ag=invalid&ag=${ag}`)
+    await expect(page.getByText(result(''))).toBeVisible()
+    const body = (await aggregation).postDataJSON()
+    expect(body.aggregations).toHaveLength(1)
+    expect(body).toMatchObject({ query: '', from: searches[1].postDataJSON().from, to: searches[1].postDataJSON().to })
+    expect(searches).toHaveLength(2)
+    const editor = page.locator('.cm-content')
+    await editor.pressSequentially('updated')
+    const refresh = page.waitForRequest('**/seqapi/v1/aggregation')
+    await editor.press('Enter')
+    await expect(page.getByText(result('updated'))).toBeVisible()
+    expect((await refresh).postDataJSON().query).toBe('updated')
+    const records = new URL(page.url()).searchParams.getAll('ag')
+    expect(records.map(value => JSON.parse(value))).toEqual([{ field: 'message', fn: 'count' }])
+    expect(searches).toHaveLength(3)
+  })
+
+  test('adding a histogram replaces the current entry and keeps the unsent draft', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.goto('/seq')
+    const editor = page.locator('.cm-content')
+    await editor.pressSequentially('active')
+    await editor.press('Enter')
+    await expect(page.getByText(result('active'))).toBeVisible()
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('draft')
+    const histogram = page.waitForRequest('**/seqapi/v1/histogram')
+    await page.getByText('Add widget').click()
+    await page.getByText('Histogram', { exact: true }).click()
+    await expect(page).toHaveURL(/q=active&histogram=true$/)
+    const { from, to } = searches[0].postDataJSON()
+    expect((await histogram).postDataJSON()).toMatchObject({ query: 'active', from, to })
+    await expect(editor).toHaveText('draft')
+    await page.goBack()
+    await expect(page.getByRole('heading', { name: start })).toBeVisible()
+    expect(searches).toHaveLength(1)
+  })
+  test('a widget can be prepared before the first search without changing the URL', async ({ page }) => {
+    const calls: Request[] = []
+    page.on('request', request => {
+      if (/\/(search|histogram)$/.test(request.url())) calls.push(request)
+    })
+    await page.goto('/seq')
+    await page.getByText('Add widget').click()
+    await page.getByText('Histogram', { exact: true }).click()
+    await expect(page.getByRole('heading', { name: start })).toBeVisible()
+    await expect(page).toHaveURL(/\/seq$/)
+    expect(calls).toHaveLength(0)
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await expect(page.getByText(result(''))).toBeVisible()
+    await expect(page).toHaveURL(/\?q=&histogram=true$/)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].postDataJSON().histogram.interval).toBeTruthy()
+  })
+
+  test('back cancels a pending search and restores the absolute range', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.goto('/seq?q=fixed&from=2026-01-01T10:00:00Z&to=2026-01-01T10:10:00Z')
+    const row = page.getByText(result('fixed'))
+    await expect(row).toBeVisible()
+    await page.route('**/seqapi/v1/search', () => { /* Wait for Back to cancel this request. */ }, { times: 1 })
+    const pending = page.waitForRequest('**/seqapi/v1/search')
+    const editor = page.locator('.cm-content')
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('pending')
+    await editor.press('Enter')
+    const request = await pending
+    await expect(row).toHaveCount(0)
+    const aborted = page.waitForEvent('requestfailed', failed => failed === request)
+    await page.goBack()
+    await aborted
+    await expect(row).toBeVisible()
+    await expect(editor).toHaveText('fixed')
+    expect(searches.map(request => request.postDataJSON().query)).toEqual(['fixed', 'pending', 'fixed'])
+    for (const search of searches) {
+      expect(search.postDataJSON()).toMatchObject({
+        from: '2026-01-01T10:00:00.000Z',
+        to: '2026-01-01T10:10:00.000Z',
+      })
+    }
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('a direct empty search tolerates mixed boundaries and can retry a failure', async ({ page }) => {
+    await page.route('**/seqapi/v1/search', route => route.abort('failed'), { times: 1 })
+    await page.goto('/seq?q=&from=2026-01-01T10:00:00Z&to=0')
+    await expect(page.getByRole('alert')).toContainText('Could not load logs')
+    const retry = page.waitForRequest('**/seqapi/v1/search')
+    await page.getByRole('button', { name: 'Retry' }).click()
+    const { query, from, to } = (await retry).postDataJSON()
+    expect(query).toBe('')
+    expect(Date.parse(to) - Date.parse(from)).toBe(300000)
+    await expect(page.getByText(result(''))).toBeVisible()
+  })
+
+  test('selecting part of the histogram applies the draft and pushes the selected range', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.route('**/seqapi/v1/search', route => {
+      const { from, to } = route.request().postDataJSON()
+      const buckets = Array.from({ length: 10 }, (_, index) => ({
+        key: String(Date.parse(from) + index * (Date.parse(to) - Date.parse(from)) / 10),
+        docCount: '2',
+      }))
+      return route.fulfill({ json: { events: [event], histogram: { buckets } } })
+    })
+    await page.goto('/seq?q=first&histogram=true')
+    const plot = page.locator('.u-over')
+    await expect(plot).toBeVisible()
+    const editor = page.locator('.cm-content')
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('next')
+    const box = await plot.boundingBox()
+    if (!box) throw new Error('Missing histogram plot')
+    const y = box.y + box.height / 2
+    await page.mouse.move(box.x + box.width / 4, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 3 / 4, y, { steps: 8 })
+    await page.mouse.up()
+    await expect(page).toHaveURL(url => url.searchParams.get('q') === 'next' && url.searchParams.has('from'))
+    await expect(plot).toBeVisible()
+    const initial = searches[0].postDataJSON()
+    const selected = searches[1].postDataJSON()
+    expect(Date.parse(selected.from)).toBeGreaterThan(Date.parse(initial.from))
+    expect(Date.parse(selected.to)).toBeLessThan(Date.parse(initial.to))
+    await page.goBack()
+    await expect(editor).toHaveText('first')
+    await expect(plot).toBeVisible()
+    expect(searches.map(request => request.postDataJSON().query)).toEqual(['first', 'next', 'first'])
+  })
+
+  test('sorting and retrying a failed next batch keep the applied query and time window', async ({ page }) => {
+    const searches = trackSearches(page)
+    let fail = true
+    await page.route('**/seqapi/v1/search', route => {
+      const { offset, limit } = route.request().postDataJSON()
+      if (offset > 0 && fail) {
+        fail = false
+        return route.abort('failed')
+      }
+      const events = Array.from({ length: offset ? 1 : limit }, (_, index) => ({
+        ...event,
+        id: String(offset + index),
+        data: { message: `Row ${offset + index}` },
+      }))
+      return route.fulfill({ json: { events, total: String(limit + 1) } })
+    })
+    await page.goto('/seq?q=applied')
+    const editor = page.locator('.cm-content')
+    const first = page.getByText('Row 0', { exact: true })
+    await expect(first).toBeVisible()
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('draft')
+    await page.locator('thead svg.cursor-pointer').first().click()
+    await expect.poll(() => searches.length).toBe(2)
+    await page.locator('tbody tr').last().scrollIntoViewIfNeeded()
+    await expect(page.getByRole('alert')).toContainText('Could not load logs')
+    await expect(first).toBeAttached()
+    await page.getByRole('button', { name: 'Retry' }).click()
+    const { from, to, limit } = searches[0].postDataJSON()
+    await expect(page.getByText(`Row ${limit}`, { exact: true })).toBeVisible()
+    await expect(editor).toHaveText('draft')
+    expect(searches.map(request => request.postDataJSON().offset)).toEqual([0, 0, limit, limit])
+    for (const search of searches.slice(1)) {
+      expect(search.postDataJSON()).toMatchObject({ query: 'applied', from, to, order: 'asc' })
+    }
+  })
 })

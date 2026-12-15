@@ -1,7 +1,7 @@
-import { computed, defineComponent, onMounted, ref, watch, type VNode } from "vue";
+import { computed, defineComponent, onMounted, ref, type VNode } from "vue";
 import type { ExtractPublicPropTypes } from "vue";
 import { ChevronDown, ChevronUp } from "lucide-vue-next";
-import { ColumnVisibility, type ColumnDef, type SortingState, type Table } from "@tanstack/vue-table";
+import { type ColumnDef, type SortingState, type Table } from "@tanstack/vue-table";
 import type { Message as Log } from "#seq-ui/types/messages";
 import { prop } from "#seq-ui/lib/prop-types";
 import { format } from "date-fns-tz";
@@ -147,7 +147,7 @@ export const LogTable = defineComponent({
 
       return {
         columnVisibility: Object.fromEntries([...restColumns, ...defaultColumns]),
-        sorting: [{ id: 'timestamp', desc: true }],
+        sorting: [{ id: 'timestamp', desc: props.timeDirection !== 'asc' }],
         columnPinning: { left: ['timestamp', 'message'], right: ['actions'] }
       }
     })

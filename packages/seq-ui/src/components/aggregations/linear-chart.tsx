@@ -1,6 +1,7 @@
 import { prop } from '#seq-ui/lib/prop-types'
 import { computed, defineComponent } from 'vue'
-import { LinearChart, zoomPlugin } from '#seq-ui/vendor/charts'
+import { chartSelection } from '#seq-ui/helpers/chart-selection'
+import { LinearChart } from '#seq-ui/vendor/charts'
 import type { ChartRenderLegend, ChartRenderTooltip, LinearChartData } from '#seq-ui/vendor/charts'
 import { formatDate, secondsToMilliseconds } from 'date-fns'
 
@@ -96,38 +97,9 @@ export const AggregationLinearChart = defineComponent({
       />
     )
 
-    const xMinMax = computed(() => {
-      if (timeParams.value) {
-        return {
-          min: timeParams.value.min / 1000,
-          max: timeParams.value.max / 1000,
-        }
-      }
-
-      if (chartData.value.length === 0) {
-        return { min: 0, max: 0 }
-      }
-
-      const min = chartData.value[0].dataset.at(1)?.timestamp ?? 0
-      const max = chartData.value[0].dataset.at(-1)?.timestamp ?? 0
-
-      return { min, max }
+    const hooks = chartSelection((from, to) => {
+      props.whenZoom?.({ from: new Date(from), to: new Date(to) })
     })
-
-    const whenZoom = (fromSeconds: number, toSeconds: number) => {
-      const { min, max } = xMinMax.value
-
-      if (max === min) {
-        return
-      }
-
-      if (fromSeconds !== min && toSeconds !== max) {
-        const from = new Date(secondsToMilliseconds(fromSeconds))
-        const to = new Date(secondsToMilliseconds(toSeconds))
-
-        props.whenZoom?.({ from, to })
-      }
-    }
 
     return () => (
       <div class={styles.linearChartWrap}>
@@ -148,7 +120,7 @@ export const AggregationLinearChart = defineComponent({
             }}
             renderTooltip={renderTooltip}
             renderLegend={renderLegend}
-            plugins={[zoomPlugin(whenZoom)]}
+            hooks={hooks}
           />
       </div>
     )

@@ -2,11 +2,10 @@ import { prop } from "#seq-ui/lib/prop-types";
 import { computed, defineComponent } from "vue";
 
 import type { AggregationsState } from "#seq-ui/composables/aggregations";
-import type { HistogramState } from "#seq-ui/composables/use-histogram";
+import { histogramInterval, type HistogramState } from "#seq-ui/composables/use-histogram";
 import type { IntervalState } from "#seq-ui/composables/use-interval";
 
 import HistogramWidget from "#seq-ui-slots/HistogramWidget";
-import { getClosestPrettyTime } from "#seq-ui/helpers/closest-pretty-time";
 import { AggregationList } from "#seq-ui/components/aggregations/list";
 import { useTokensStore } from "#seq-ui/stores/tokens";
 import { storeToRefs } from "pinia";
@@ -36,13 +35,18 @@ export const LogWidgets = defineComponent({
     const total = computed(() => props.histogram.state.value.y.reduce((acc, value) => acc + Number(value || 0), 0))
 
     const timeParams = computed(() => {
-      const { from, to} = props.interval.toDates()
+      const { from, to } = props.interval.toDates()
 
       return {
         min: new Date(from).getTime(),
         max: new Date(to).getTime(),
-        step: getClosestPrettyTime({from, to, count: 30})[0]
+        step: histogramInterval({ from, to })[0]
       }
+    })
+
+    const intervalParams = computed(() => {
+      const { from, to } = props.interval.toDates()
+      return { from: { date: new Date(from) }, to: { date: new Date(to) } }
     })
 
     const options = computed(() => {
@@ -83,10 +87,8 @@ export const LogWidgets = defineComponent({
           data={props.aggregations.aggregationsData.value}
           options={options.value}
           fnOptions={fnOptions.value}
-					intervalParams={{
-						from: props.interval.from.value,
-						to: props.interval.to.value,
-					}}
+          intervalParams={intervalParams.value}
+          whenIntervalChange={({ from, to }) => props.interval.setInterval({ date: from }, { date: to })}
           whenSetAggregationEditIndex={props.aggregations.setAggregationEditIndex}
           whenChangeOrder={props.aggregations.changeOrder}
           whenUpdate={props.aggregations.updateAggregation}

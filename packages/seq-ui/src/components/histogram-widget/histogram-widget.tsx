@@ -27,11 +27,13 @@ export const HistogramWidget = defineComponent({
         renderTitle={() => <span class="text-base font-semibold">Messages count</span>}
         whenDelete={props.whenClose}
       >
-        <Histogram
-          timeParams={props.timeParams}
-          data={props.data}
-          whenZoom={props.whenZoom}
-        />
+        {props.isLoading ? <div role="status">Loading histogram…</div> : (
+          <Histogram
+            timeParams={props.timeParams}
+            data={props.data}
+            whenZoom={props.whenZoom}
+          />
+        )}
       </Widget>
     )
   },

@@ -1,75 +1,62 @@
-import { type Ref } from "vue"
-import type { IntervalState } from "./use-interval"
-import { getClosestPrettyTime } from "#seq-ui/helpers/closest-pretty-time"
-import type { Histogram } from "#seq-ui/types/shared"
-import { useAsyncState } from "@vueuse/core"
-import { getApi } from "#seq-ui/api/client"
-import { useRouteQuery } from "@vueuse/router"
+import { ref, shallowRef, type Ref } from 'vue'
+import { getClosestPrettyTime } from '#seq-ui/helpers/closest-pretty-time'
+import type { Histogram } from '#seq-ui/types/shared'
+import { getApi } from '#seq-ui/api/client'
+import type { SearchRun } from './search/search-state'
 
-const defaultHistogram = (): Histogram => ({
-  x: [],
-  _x: [],
-  y: [],
-})
+const defaultHistogram = (): Histogram => ({ x: [], _x: [], y: [] })
 
-const BARS_COUNT = 30
+export const histogramInterval = ({ from, to }: Pick<SearchRun, 'from' | 'to'>) =>
+  getClosestPrettyTime({ from, to, count: 30 })
 
 export type HistogramState = ReturnType<typeof useHistogram>
 
-export const useHistogram = (
-  interval: IntervalState,
-  query: Ref<string>
-) => {
-  const api = getApi()
+export const useHistogram = (run: Ref<SearchRun | null>) => {
+  const visible = ref(false)
+  const state = shallowRef(defaultHistogram())
+  const isLoading = ref(false)
+  const error = ref(false)
+  let revision = 0
 
-  const visible = useRouteQuery<'true' | undefined, boolean>('histogram', undefined, {
-    transform: {
-      get: (query) => query === 'true',
-      set: (value) => value === false ? undefined: 'true'
-    }
-  })
-
-  const changeVisibility = (state: boolean) => {
-    visible.value = state
+  function clear() {
+    revision++
+    state.value = defaultHistogram()
+    isLoading.value = false
+    error.value = false
   }
 
-  const { state, isLoading, execute } = useAsyncState(() => {
-    const { from, to } = interval.toDates()
-    const [ms, prettyStr] = getClosestPrettyTime({ from, to, count: BARS_COUNT })
-
-    return api.seqUiServer.fetchHistogram({
-      query: query.value,
-      from,
-      to,
-      interval: prettyStr,
-      intervalMs: ms,
-    })
-  }, defaultHistogram(), { immediate: false })
-
-  const fetchHistogram = () => {
-    if (visible.value) {
-      execute()
+  async function fetchHistogram() {
+    const current = run.value
+    if (!current || !visible.value) return
+    const request = ++revision
+    isLoading.value = true
+    error.value = false
+    const [intervalMs, interval] = histogramInterval(current)
+    try {
+      const result = await getApi().seqUiServer.fetchHistogram({
+        query: current.spec.expression,
+        from: current.from,
+        to: current.to,
+        interval,
+        intervalMs,
+      })
+      if (request === revision) state.value = result
+    } catch {
+      if (request === revision) error.value = true
+    } finally {
+      if (request === revision) isLoading.value = false
     }
   }
 
-  const addHistogram = () => {
-    if (visible.value) {
-      return
-    }
-
-    changeVisibility(true)
-
-    if (state.value.x.length === 0) {
-      fetchHistogram()
-    }
+  function changeVisibility(value: boolean) {
+    if (visible.value === value) return
+    visible.value = value
+    if (value) void fetchHistogram()
+    else clear()
   }
 
   return {
-    visible,
-    changeVisibility,
-    isLoading,
-    state,
-    fetchHistogram,
-    addHistogram,
+    visible, changeVisibility, isLoading, state, error, clear, fetchHistogram,
+    addHistogram: () => changeVisibility(true),
   }
 }

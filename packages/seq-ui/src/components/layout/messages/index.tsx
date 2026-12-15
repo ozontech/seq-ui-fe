@@ -1,41 +1,90 @@
 import { defineComponent } from 'vue'
+import { Search, X } from 'lucide-vue-next'
+import { Button } from '#seq-ui-kit'
 import LogTable from '#seq-ui-slots/LogTable'
 import SearchControls from '#seq-ui-slots/SearchControls'
-import { useLogs } from '#seq-ui/composables/use-logs'
+import type { LogSearch } from '#seq-ui/composables/search/use-log-search'
+import { prop } from '#seq-ui/lib/prop-types'
 import { LogWidgets } from '#seq-ui/components/log-widgets/log-widgets'
 
 export const MessagesLayout = defineComponent({
   name: 'MessagesLayout',
-  setup() {
-    const logs = useLogs()
+  props: { search: prop<LogSearch>().required() },
+  setup(props) {
+    const logs = props.search
+    const { results } = logs
+
+    function renderContent() {
+      const current = logs.run.value
+      if (!current) {
+        return (
+          <section class="flex flex-col items-center gap-2 py-12 text-center">
+            <div class="flex flex-wrap gap-2">
+              {logs.histogram.visible.value && (
+                <Button variant="outline" whenClick={() => logs.histogram.changeVisibility(false)}>
+                  Histogram <X size={14} aria-label="Remove histogram" />
+                </Button>
+              )}
+              {logs.aggregations.aggregations.value.map((ag, index) => (
+                <Button key={index} variant="outline" whenClick={() => logs.aggregations.deleteAggregation(index)}>
+                  {ag.fn} ({ag.field || ag.groupBy}) <X size={14} aria-label="Remove aggregation" />
+                </Button>
+              ))}
+            </div>
+            <Search aria-hidden="true" class="text-muted-foreground" />
+            <h2 class="text-lg font-medium">Search logs</h2>
+            <p class="text-sm text-muted-foreground">
+              Enter a query or leave it blank to see all logs in the selected time range.
+            </p>
+            <p class="text-sm text-muted-foreground">Press Enter or click Search to start.</p>
+          </section>
+        )
+      }
+
+      return (
+        <>
+          <LogWidgets
+            histogram={logs.histogram}
+            aggregations={logs.aggregations}
+            interval={logs.interval}
+          />
+          {logs.histogram.error.value && <div role="alert">Could not load histogram.</div>}
+          {results.warning.value && <div role="status">{results.warning.value}</div>}
+          {(!results.error.value || results.data.value.length > 0) && (
+            <LogTable
+              data={results.data.value}
+              query={current.spec.expression}
+              keywords={logs.keywords.value}
+              timeDirection={results.timeDirection.value}
+              setTimeDirection={results.setTimeDirection}
+              isLoading={results.isLoading.value}
+              loadMore={results.loadMore}
+              pinned={logs.pinned.value}
+            />
+          )}
+          {results.error.value && (
+            <div role="alert" class="flex items-center gap-3">
+              {results.error.value}
+              <Button variant="secondary" whenClick={results.retry}>Retry</Button>
+            </div>
+          )}
+        </>
+      )
+    }
 
     return () => (
-      <div class="w-full flex flex-col" style={{ gap: "var(--seq-page-gap, 20px)" }}>
+      <div class="w-full flex flex-col" style={{ gap: 'var(--seq-page-gap, 20px)' }}>
         <SearchControls
           histogram={logs.histogram}
           aggregations={logs.aggregations}
           interval={logs.interval}
           fields={logs.keywords.value}
           functions={logs.functions}
-          expression={logs.query.value}
+          expression={logs.draft.value}
           whenExpressionChange={logs.setQuery}
           whenSubmit={logs.submitSearch}
         />
-        <LogWidgets
-          histogram={logs.histogram}
-          aggregations={logs.aggregations}
-          interval={logs.interval}
-        />
-        <LogTable
-          data={logs.data.value}
-          query={logs.query.value}
-          keywords={logs.keywords.value}
-          timeDirection={logs.timeDirection.value}
-          setTimeDirection={logs.setTimeDirection}
-          isLoading={logs.isLoading.value}
-          loadMore={logs.loadMore}
-          pinned={logs.pinned.value}
-        />
+        {renderContent()}
       </div>
     )
   },
