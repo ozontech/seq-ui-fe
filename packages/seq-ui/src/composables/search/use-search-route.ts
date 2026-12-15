@@ -1,12 +1,13 @@
 import { computed } from 'vue'
 import { useRouter, type LocationQuery, type LocationQueryRaw } from 'vue-router'
 import { defaultRange, parseRange } from './range'
-import type { SearchLocation, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
+import type { ResultLocation, SearchLocation, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
 import { aggregationConfig } from './widget-config'
 
 export type SearchCodec = {
   decode: (query: LocationQuery) => SearchLocation
-  encode: (spec: SearchSpec, widgets: WidgetConfig) => LocationQueryRaw
+  encode: (spec: SearchSpec, widgets: WidgetConfig, results?: ResultLocation) => LocationQueryRaw
+  encodeResults?: (spec: SearchSpec, results: ResultLocation) => LocationQueryRaw
   encodeWidgets: (widgets: WidgetConfig, expression: string) => LocationQueryRaw
 }
 

@@ -7,6 +7,7 @@
   },
   "include": [
     ".nuxt/nuxt.d.ts",
+    "search-contract.ts",
     "pages/blocks.vue",
     "components/SearchBlock.vue",
     "components/HostSearchControls.ts"

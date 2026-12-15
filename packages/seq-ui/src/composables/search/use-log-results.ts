@@ -1,7 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import { SeqapiV1ErrorCodeDto as Code } from '#seq-ui/api/generated/seq-ui-server'
 import type { FetchMessagesNormalizedData } from '#seq-ui/api/services/seq-ui-server'
-import { DEFAULT_LIMIT } from '#seq-ui/constants/search'
 import type { Message } from '#seq-ui/types/messages'
 import type { Histogram, SortDirection } from '#seq-ui/types/shared'
 import { histogramInterval, type useHistogram } from '../use-histogram'
@@ -73,12 +72,14 @@ export function useLogResults(active: ActiveSearch, histogram: ReturnType<typeof
     const embedded = !append && histogram.beginEmbedded()
     let buckets: Histogram | undefined
     try {
+      const limit = await current.pageSize
+      if (!isCurrent()) return
       const response = await client.fetchMessages({
         query: run.requestQuery,
         from: run.from,
         to: run.to,
         offset: data.value.length,
-        limit: DEFAULT_LIMIT,
+        limit,
         order: timeDirection.value,
         interval: embedded ? histogramInterval(run)[1] : undefined,
       }, request.signal)
@@ -93,7 +94,7 @@ export function useLogResults(active: ActiveSearch, histogram: ReturnType<typeof
       if (Number.isFinite(response.total)) total.value = response.total
       // Only committed rows advance the offset. Some servers omit the total.
       data.value = data.value.concat(response.events)
-      hasMore.value = response.events.length === DEFAULT_LIMIT
+      hasMore.value = response.events.length === limit
       phase.value = data.value.length ? 'ready' : 'empty'
       buckets = response.histogram
     } catch {

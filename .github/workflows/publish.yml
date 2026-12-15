@@ -28,6 +28,9 @@ jobs:
       - name: Type check
         run: npm run type-check
 
+      - name: Test search API
+        run: npm run test:search
+
       - name: Check version matches tag
         run: |
           VERSION=$(node -p "require('./packages/seq-ui/package.json').version")

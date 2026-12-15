@@ -1,4 +1,6 @@
 import type { ComputedRef, Ref } from 'vue'
+import type { LimitsSource } from '#seq-ui/api/search-limits'
+import type { SortDirection } from '#seq-ui/types/shared'
 import type { SeqUiServerService } from '#seq-ui/api/services/seq-ui-server'
 import type { AggregationConfig } from '#seq-ui/types/aggregations'
 import type { TimeRange } from './range'
@@ -15,12 +17,31 @@ export type SearchRun = Readonly<{
 }>
 
 export type SearchClient = Pick<SeqUiServerService,
-  'fetchMessages' | 'fetchHistogram' | 'fetchAggregationsChunk'>
+  'fetchMessages' | 'fetchHistogram' | 'fetchAggregationsChunk'> & LimitsSource
+
+export type ResultView =
+  | { mode: 'scroll' }
+  | { mode: 'pages'; page: number }
+
+export type ResultLocation = { view: ResultView; order: SortDirection }
+
+export type PaginationState = {
+  // The target may differ from the committed page during loading or on error.
+  view: ComputedRef<ResultView>
+  displayedPage: ComputedRef<number | null>
+  pageSize: ComputedRef<number>
+  totalPages: ComputedRef<number | null>
+  isChangingPage: ComputedRef<boolean>
+  pageError: ComputedRef<string | undefined>
+  setMode: (mode: ResultView['mode']) => void
+  goToPage: (page: number) => void
+}
 
 // Keep the public snapshot independent of the transport and cancellation handles.
 export type SearchExecution = Readonly<{
   run: SearchRun
   client: SearchClient
+  pageSize: Promise<number>
   signal: AbortSignal
 }>
 export type ActiveSearch = Readonly<Ref<SearchExecution | null>>
@@ -32,10 +53,12 @@ export type SearchLocation = {
   expression: string | null
   range: TimeRange
   widgets: WidgetConfig
+  results?: ResultLocation
 }
 
 export type SearchNavigation = {
   current: ComputedRef<SearchLocation | undefined>
-  push: (spec: SearchSpec, widgets: WidgetConfig) => void
+  push: (spec: SearchSpec, widgets: WidgetConfig, results?: ResultLocation) => void
+  replaceResults?: (spec: SearchSpec, results: ResultLocation) => void
   replaceWidgets: (widgets: WidgetConfig) => void
 }

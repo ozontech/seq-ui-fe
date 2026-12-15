@@ -5,8 +5,10 @@ export { useSearchMetadata } from './use-search-metadata'
 export { useSearchRoute, standaloneCodec, type SearchCodec } from './use-search-route'
 export { defaultRange, parseRange, resolveRange, type TimeRange } from './range'
 export type {
+  PaginationState, ResultLocation, ResultView,
   SearchClient, SearchLocation, SearchNavigation, SearchPhase, SearchRun, SearchSpec, WidgetConfig,
 } from './search-state'
+export type { FetchMessagesRequest, FetchMessagesNormalizedData, PageRequest } from '#seq-ui/api/services/seq-ui-server'
 export type { AggregationsState } from '../aggregations'
 export type { HistogramState } from '../use-histogram'
 export type { IntervalState } from '../use-interval'

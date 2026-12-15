@@ -1,10 +1,30 @@
 import axios from 'axios'
-import { Api, SeqapiV1AggregationFuncDto, SeqapiV1OrderDto, SeqapiV1ErrorCodeDto, type SeqapiV1ErrorDto, type SeqapiV1AggregationTsQueryDto } from '../generated/seq-ui-server'
+import { DEFAULT_LIMIT } from '#seq-ui/constants/search'
+import {
+  Api, SeqapiV1AggregationFuncDto, SeqapiV1OrderDto, SeqapiV1ErrorCodeDto,
+  type SeqapiV1ErrorDto, type SeqapiV1AggregationTsQueryDto, type SeqapiV1SearchRequestDto,
+} from '../generated/seq-ui-server'
 import { normalizeEvent, normalizeMessage } from '#seq-ui/normalizers/events'
 import type { AggregationConfig } from '#seq-ui/types/aggregations'
 import { normalizeAggregation, normalizeAggregationTS, type NormalizedAggregationTSType, type NormalizedAggregationType } from '#seq-ui/normalizers/aggregations'
 import type { Message, Order } from '#seq-ui/types/messages'
 import { normalizeBuckets } from '#seq-ui/normalizers/bucket'
+
+export type PageRequest =
+  | { offsetId?: string; offset?: never; withTotal?: false }
+  | { offset: number; offsetId?: never; withTotal?: boolean }
+
+export type FetchMessagesRequest = PageRequest & {
+  limit?: number
+  query?: string
+  from?: string
+  to?: string
+  interval?: string
+  order?: Order
+}
+
+// The generated DTO predates the search endpoint's snake_case cursor.
+type SearchBody = SeqapiV1SearchRequestDto & { offset_id?: string }
 
 export type FetchMessagesNormalizedData = Awaited<ReturnType<InstanceType<typeof SeqUiServerService>['fetchMessages']>>
 
@@ -19,42 +39,65 @@ function widgetError(error?: SeqapiV1ErrorDto) {
   return error.message || error.code
 }
 
+function searchPosition({ offset, offsetId, withTotal }: PageRequest) {
+  if (offset !== undefined) {
+    if (offsetId !== undefined || !Number.isInteger(offset) || offset < 0 || offset > 0x7fffffff) {
+      throw new RangeError('Expected an int32 offset without a cursor')
+    }
+    if (withTotal !== undefined && typeof withTotal !== 'boolean') {
+      throw new TypeError('Expected a boolean withTotal')
+    }
+    return { offset, withTotal }
+  }
+  if (withTotal !== undefined && withTotal !== false) throw new TypeError('Counting requires an offset')
+  if (offsetId === undefined) return {}
+  if (typeof offsetId !== 'string' || !offsetId.trim()) throw new TypeError('Expected a non-empty cursor')
+  return { offset_id: offsetId }
+}
+
+function normalizeTotal(value: unknown, offset: number, limit: number, count: number) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+$/.test(value))) return
+  const total = Number(value)
+  if (!Number.isSafeInteger(total) || total < 0) return
+  // An empty page beyond the last event can still have a valid total.
+  if (count === Math.min(limit, Math.max(0, total - offset))) return total
+}
+
 export class SeqUiServerService extends Api {
   async fetchMessages({
-    offset = 0,
     query = '',
-    limit = 100,
+    limit = DEFAULT_LIMIT,
     from,
     to,
     interval = '',
-    order
-  }: {
-    limit?: number
-    offset?: number
-    query?: string
-    from?: string
-    to?: string
-    interval?: string
-    order?: Order
-  }, signal?: AbortSignal) {
+    order,
+    ...position
+  }: FetchMessagesRequest, signal?: AbortSignal) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 0x7fffffff) {
+      throw new RangeError('Expected a positive int32 limit')
+    }
     const orderEnumed = order === 'asc'
       ? SeqapiV1OrderDto.OASC
       : order === 'desc'
         ? SeqapiV1OrderDto.ODESC
         : undefined
 
-    const { data: { total, events, histogram, partialResponse, error } } = await this.seqapiV1Search({
+    const body: SearchBody = {
       query,
       from,
       to,
       limit,
-      offset,
+      ...searchPosition(position),
       order: orderEnumed,
       histogram: interval ? { interval } : undefined,
-    }, { signal })
+    }
+    const { data: { total, events, histogram, partialResponse, error } } = await this.seqapiV1Search(body, { signal })
+    const complete = !partialResponse && (!error || error.code === SeqapiV1ErrorCodeDto.AecNo)
 
     return {
-      total: Number(total),
+      total: complete && position.withTotal
+        ? normalizeTotal(total, position.offset, limit, events?.length ?? 0)
+        : undefined,
       histogram: normalizeBuckets(histogram?.buckets || []),
       events: (events ?? []).map(normalizeMessage),
       partialResponse,
@@ -62,10 +105,9 @@ export class SeqUiServerService extends Api {
     }
   }
 
-  async getLimits() {
-    return {
-      maxExportLimit: 1
-    }
+  async getLimits(signal?: AbortSignal) {
+    const { data } = await this.seqapiV1GetLimits({ signal })
+    return data
   }
 
   async getLogsLifespan() {

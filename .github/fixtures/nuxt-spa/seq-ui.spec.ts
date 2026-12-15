@@ -18,6 +18,8 @@ test.beforeEach(async ({ context }) => {
         return route.fulfill({ json: { event: { ...event, id: endpoint, data: { message: 'Second log' } } } })
       case 'empty':
         return route.fulfill({ json: {} })
+      case 'limits':
+        return route.fulfill({ json: { maxSearchLimit: 100, maxExportLimit: 100000 } })
       case 'fields':
       case 'pinned':
         return route.fulfill({ json: { fields: [] } })
@@ -120,6 +122,7 @@ test('host changes invalidate the run and replay the applied query with the new 
   page.on('request', request => {
     if (request.url().endsWith('/search')) calls.push(request)
   })
+  await page.route('**/second-api/seqapi/v1/limits', route => route.fulfill({ json: { maxSearchLimit: 37 } }))
   await page.route('**/second-api/seqapi/v1/search', route => route.fulfill({
     json: { events: [{ ...event, data: { message: 'Second source' } }] },
   }))
@@ -139,6 +142,7 @@ test('host changes invalidate the run and replay the applied query with the new 
   await expect(page.getByText('Second source')).toBeVisible()
   await expect(editor).toHaveText('draft')
   expect(calls.map(call => call.postDataJSON().query)).toEqual(['applied', 'applied', 'applied'])
+  expect(calls.map(call => call.postDataJSON().limit)).toEqual([100, 100, 37])
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
@@ -193,6 +197,11 @@ test('leaving search cancels the active aggregation and drops queued groups', as
 
 test('a host can reorder and dispose independent searches without sharing drafts, requests or columns', async ({ page }) => {
   const calls: Request[] = []
+  let limits = 0
+  await page.route('**/seqapi/v1/limits', route => {
+    limits++
+    return route.fulfill({ json: { maxSearchLimit: 37 } })
+  })
   await page.route('**/seqapi/v1/search', route => {
     calls.push(route.request())
     const { query } = route.request().postDataJSON()
@@ -204,6 +213,8 @@ test('a host can reorder and dispose independent searches without sharing drafts
   const gamma = page.getByRole('region', { name: 'gamma' })
   await expect(alpha.getByText('row alpha OR beta')).toBeVisible()
   await expect(gamma.getByText('row gamma')).toBeVisible()
+  expect(limits).toBe(1)
+  expect(calls.map(call => call.postDataJSON().limit)).toEqual([37, 37])
   const durations = calls.map(call => {
     const { query, from, to } = call.postDataJSON()
     return [query, Date.parse(to) - Date.parse(from)]
@@ -250,6 +261,42 @@ test.describe('log search', () => {
       const data = { message: result(query) }
       return route.fulfill({ json: { events: [{ ...event, data }], total: '1' } })
     })
+  })
+
+  test('metadata and rows share a pending limit and only the latest run starts', async ({ page }) => {
+    const searches = trackSearches(page)
+    const limits: Route[] = []
+    await page.route('**/seqapi/v1/limits', route => { limits.push(route) })
+    await page.goto('/seq?q=old')
+    await expect.poll(() => limits.length).toBe(1)
+    const editor = page.locator('.cm-content')
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('new')
+    await editor.press('Enter')
+    await expect(page).toHaveURL(/[?&]q=new/)
+    expect(searches).toHaveLength(0)
+    await limits[0].fulfill({ json: { maxSearchLimit: 37 } })
+    await expect(page.getByText(result('new'), { exact: true })).toBeVisible()
+    await page.locator('thead svg.cursor-pointer').first().click()
+    await expect.poll(() => searches.length).toBe(2)
+    expect(limits).toHaveLength(1)
+    for (const request of searches) expect(request.postDataJSON()).toMatchObject({ query: 'new', limit: 37 })
+  })
+
+  test('a failed limits request uses 100 until a new run', async ({ page }) => {
+    const searches = trackSearches(page)
+    let calls = 0
+    await page.route('**/seqapi/v1/limits', route => ++calls === 1
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({ json: { maxSearchLimit: 37 } }))
+    await page.goto('/seq?q=fallback')
+    await expect(page.getByText(result('fallback'), { exact: true })).toBeVisible()
+    await page.locator('thead svg.cursor-pointer').first().click()
+    await expect.poll(() => searches.length).toBe(2)
+    await page.locator('.cm-content').press('Enter')
+    await expect.poll(() => searches.length).toBe(3)
+    expect(searches.map(request => request.postDataJSON().limit)).toEqual([100, 100, 37])
+    expect(calls).toBe(2)
   })
 
   test('extra columns survive a reload without starting another search on selection', async ({ page }) => {
@@ -486,6 +533,7 @@ test.describe('log search', () => {
   test('sorting and retrying a failed next batch keep the applied query and time window', async ({ page }) => {
     const searches = trackSearches(page)
     let fail = true
+    await page.route('**/seqapi/v1/limits', route => route.fulfill({ json: { maxSearchLimit: 37 } }))
     await page.route('**/seqapi/v1/search', route => {
       const { offset, limit } = route.request().postDataJSON()
       if (offset > 0 && fail) {
@@ -514,6 +562,7 @@ test.describe('log search', () => {
     const { from, to, limit } = searches[0].postDataJSON()
     await expect(page.getByText(`Row ${limit}`, { exact: true })).toBeVisible()
     await expect(editor).toHaveText('draft')
+    expect(searches.map(request => request.postDataJSON().limit)).toEqual([37, 37, 37, 37])
     expect(searches.map(request => request.postDataJSON().offset)).toEqual([0, 0, limit, limit])
     for (const search of searches.slice(1)) {
       expect(search.postDataJSON()).toMatchObject({ query: 'applied', from, to, order: 'asc' })

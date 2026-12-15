@@ -14,6 +14,7 @@
     "dev": "npm run dev -w apps/standalone",
     "build": "npm run build -w apps/standalone",
     "build-only": "npm run build-only -w apps/standalone",
+    "test:search": "node --test tests/search/*.test.mjs",
     "type-check": "npm run type-check -w apps/standalone",
     "build:css": "npm run build:css -w packages/seq-ui",
     "dev:css": "npm run dev:css -w packages/seq-ui",

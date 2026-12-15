@@ -1,3 +1,5 @@
+import { watch } from 'vue'
+import { getApi } from '#seq-ui/api/client'
 import { useAsyncState } from '@vueuse/core'
 import { useTokensStore } from '#seq-ui/stores/tokens'
 import { useProfileStore } from '#seq-ui/stores/profile'
@@ -8,6 +10,9 @@ export function useSearchMetadata() {
   const config = useConfigStore()
   const tokens = useTokensStore()
   const profile = useProfileStore()
+
+  // The host may change the source or session without remounting the page.
+  watch(() => getApi().seqUiServer, () => { void config.fetchLimits() })
 
   const { isLoading, error } = useAsyncState(async () => {
     config.loadConfig()

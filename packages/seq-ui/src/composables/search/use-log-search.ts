@@ -2,6 +2,7 @@ import { computed, onScopeDispose, ref, shallowRef, toValue, watch, type MaybeRe
 import { isEqual } from 'lodash'
 import { storeToRefs } from 'pinia'
 
+import { searchPageSize } from '#seq-ui/api/search-limits'
 import { getApi } from '#seq-ui/api/client'
 import { useSeqUi } from '#seq-ui/adapters'
 import { useTokensStore } from '#seq-ui/stores/tokens'
@@ -94,7 +95,8 @@ export function useLogSearch({
       ...resolveRange(spec.range, startedAt),
     })
     lifetime = new AbortController()
-    active.value = { run: snapshot, client: getClient(), signal: lifetime.signal }
+    const client = getClient()
+    active.value = { run: snapshot, client, pageSize: searchPageSize(client, key), signal: lifetime.signal }
     void reload()
     void aggregations.controls.fetchAggregations()
   }
