@@ -98,9 +98,17 @@ export class SeqUiServerService extends Api {
     return data.fields || []
   }
 
-  async fetchMessageById(id: string) {
-    const { data } = await this.seqapiV1GetEvent(id)
-    return normalizeEvent(data?.event || {})
+  async fetchMessageById(id: string, signal?: AbortSignal): Promise<Message | null> {
+    try {
+      const { data } = await this.seqapiV1GetEvent(id, { signal })
+      const event = data?.event
+      if (!event?.data || !Object.keys(event.data).length) return null
+
+      return normalizeMessage(normalizeEvent(event))
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 404) return null
+      throw error
+    }
   }
 
   async fetchHistogram({ query = '', from, to, interval, intervalMs }: {

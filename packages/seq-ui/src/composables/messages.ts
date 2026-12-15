@@ -2,17 +2,16 @@ import { parseISO, subSeconds } from 'date-fns'
 import type { RouteLocationNormalized } from 'vue-router'
 import { ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { isEmpty as _isEmpty, symmetricDifference } from 'ramda'
+import { symmetricDifference } from 'ramda'
 import { computedWithControl } from '@vueuse/core'
 
-import { useTimezoneStore } from '#seq-ui/stores/timezone'
 import { LS_COLUMNS_KEY, useConfigStore } from '#seq-ui/stores/config'
 import { secondsToSingleUnitDuration, durationToSeconds, durationToISOString } from '#seq-ui/helpers/duration'
 import type { Message, SearchWarning, GetRawIntervalOptions, Order } from '#seq-ui/types/messages'
 import type { IntervalType } from '#seq-ui/types/input'
 import type { Histogram } from '#seq-ui/types/shared'
-import { normalizeMessage, normalizeSearchWarning } from '#seq-ui/normalizers/events'
-import { formatHistogramDate, normalizeBuckets } from '#seq-ui/normalizers/bucket'
+import { normalizeSearchWarning } from '#seq-ui/normalizers/events'
+import { formatHistogramDate } from '#seq-ui/normalizers/bucket'
 import { getApi } from '#seq-ui/api/client'
 import { useSeqUi } from '#seq-ui/adapters'
 import type { FetchMessagesNormalizedData } from '#seq-ui/api/services/seq-ui-server'
@@ -65,7 +64,6 @@ export const useMessages = (id: number) => {
 	const isHistogramVisible = ref(false)
 	const isHistogramFetching = ref(false)
 	const lastSearchFilters = ref<LastHistogram>({})
-	const selectedMessage = ref<Message | null>(null)
 	const hasMore = ref(false)
 	/*private*/const limit = ref(DEFAULT_LIMIT)
 	const firstSearch = ref(true)
@@ -95,7 +93,6 @@ export const useMessages = (id: number) => {
 	)
 
 	const exportLimit = ref(100_000)
-	const tzStore = useTimezoneStore()
 
 	const loadDataFromQuery = async ({ route: _route, hard }: { route?: RouteLocationNormalized; hard?: boolean }) => {
 		let routeQueryValue = _route?.query
@@ -187,7 +184,6 @@ export const useMessages = (id: number) => {
 		}
 		hasMore.value = true
 	}
-	/*private*/const timezone = computed(() => tzStore.timezone.name)
 
 	/*private*/const createQuery = () => {
 		return query.value || ''
@@ -212,7 +208,6 @@ export const useMessages = (id: number) => {
 				isHistogramFetching.value = true
 			}
 			let interval
-			let intervalMs
 			if (isHistogramVisible.value && shouldFetchNewHistogram.value) {
 				const prettyTime = getClosestPrettyTime({
 					from: _from,
@@ -220,7 +215,6 @@ export const useMessages = (id: number) => {
 					count: 30,
 				})
 				interval = prettyTime[1]
-				intervalMs = prettyTime[0]
 			}
 
 			const data = await getApi().seqUiServer.fetchMessages({
@@ -262,19 +256,6 @@ export const useMessages = (id: number) => {
 		}
 	}
 
-	const fetchAndReturnMessageById = async (id: string) => {
-		const event = await getApi().seqUiServer.fetchMessageById(id)
-		if (!_isEmpty(event.data)) {
-			return normalizeMessage(event)
-		}
-	}
-
-	const fetchMessageById = async (id: string) => {
-		const event = await getApi().seqUiServer.fetchMessageById(id)
-		if (!_isEmpty(event.data)) {
-			selectedMessage.value = normalizeMessage(event)
-		}
-	}
 	const setQueryAndFetch = (_query: string) => {
 		query.value = _query
 		return fetchMessages()
@@ -332,7 +313,7 @@ export const useMessages = (id: number) => {
 		}
 		isHistogramFetching.value = true
 		try {
-			const [intervalMs, interval] = getClosestPrettyTime({
+			const [, interval] = getClosestPrettyTime({
 				...searchInterval.value,
 				count: 30,
 			})
@@ -394,7 +375,6 @@ export const useMessages = (id: number) => {
 		isHistogramVisible,
 		isHistogramFetching,
 		lastSearchFilters,
-		selectedMessage,
 		firstSearch,
 		editQuery,
 		rangetype,
@@ -417,8 +397,6 @@ export const useMessages = (id: number) => {
 		changeTimezone,
 		fetchMessages,
 		fetchHistogram,
-		fetchMessageById,
-		fetchAndReturnMessageById,
 		setQueryAndFetch,
 		fetchMore,
 		fetchMoreExtended,

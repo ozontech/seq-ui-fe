@@ -1,65 +1,61 @@
-import { computed, defineComponent } from 'vue'
+import { defineComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { storeToRefs } from 'pinia'
 
-import { useAsyncState } from '@vueuse/core'
-import { useTokensStore } from '#seq-ui/stores/tokens'
+import { useSeqUi } from '#seq-ui/adapters'
+import { useLogById } from '#seq-ui/composables/use-log-by-id'
 import { useProfileStore } from '#seq-ui/stores/profile'
-import { useBlock } from '#seq-ui/composables/block'
+import { useTokensStore } from '#seq-ui/stores/tokens'
+import { Button } from '#seq-ui-kit'
 import LogView from '#seq-ui-slots/LogView'
 import NotFound from '#seq-ui-slots/NotFound'
 
 export default defineComponent({
   name: 'LogPage',
   setup() {
-		const route = useRoute()
-		const block = useBlock()
+    const route = useRoute()
+    const profile = useProfileStore()
+    const tokens = useTokensStore()
+    const { state, retry } = useLogById(() => {
+      const id = route.params.id
+      return typeof id === 'string' ? id : undefined
+    })
 
-		const tokens = useTokensStore()
-		const { keywords } = storeToRefs(tokens)
-
-		const profile = useProfileStore()
-		const { pinned } = storeToRefs(profile)
-
-    const { isLoading } = useAsyncState(async () => {
-			const id = route.params.id as string
-			if (
-        !block?.messages.selectedMessage.value ||
-        block.messages.selectedMessage.value?._id !== id
-      ) {
-				await block.messages.fetchMessageById(id)
-			}
-			if (!block.messages.selectedMessage.value) {
-				return
-			}
-			profile.getPinned()
-			if (keywords.value.length === 0) {
-				await tokens.fetchKeywords()
-			}
-		}, null)
-
-		const message = computed(() => {
-			return block.messages.selectedMessage.value!
-		})
-
-    return () => {
-      if (!isLoading.value && !block.messages.selectedMessage.value) {
-        return <div class="seq-ui"><NotFound/></div>
+    watch(state, (result) => {
+      if (result.status === 'error') {
+        useSeqUi().logger.error(result.error)
       }
+      if (result.status === 'ready') {
+        // Field metadata is optional. Its failure must not hide a loaded log.
+        Promise.all([profile.getPinned(), tokens.fetchKeywords()])
+          .catch(error => useSeqUi().logger.error(error))
+      }
+    })
 
-      return (
-      <div class="seq-ui">
-        {
-          isLoading.value ? 'loading...' : (
+    const renderContent = () => {
+      const result = state.value
+      switch (result.status) {
+        case 'loading':
+          return <div role="status">Loading log…</div>
+        case 'not-found':
+          return <NotFound />
+        case 'error':
+          return (
+            <div role="alert" class="flex items-center gap-3">
+              Could not load log.
+              <Button variant="secondary" whenClick={retry}>Retry</Button>
+            </div>
+          )
+        case 'ready':
+          return (
             <LogView
-              log={message.value}
-              query={block.queryParams.query.value}
-              pinned={pinned.value}
+              log={result.log}
+              query={typeof route.query.q === 'string' ? route.query.q : undefined}
+              pinned={profile.pinned}
             />
           )
-        }
-      </div>
-      )
+      }
     }
+
+    return () => <div class="seq-ui">{renderContent()}</div>
   },
 })
