@@ -5,7 +5,6 @@ import { getApi } from '#seq-ui/api/client'
 import { useSeqUi } from '#seq-ui/adapters'
 
 export const useProfileStore = defineStore('seq-ui/profile', () => {
-	const api = getApi()
 	const isFetching = ref(false)
 	const username = computed(() => useSeqUi().auth.user.value?.name || '')
 	const pinned = ref<string[]>([])
@@ -15,7 +14,7 @@ export const useProfileStore = defineStore('seq-ui/profile', () => {
 		if (pinned.value.length) {
 			return
 		}
-		pinned.value = await api.seqUiServer.getPinnedFields()
+		pinned.value = await getApi().seqUiServer.getPinnedFields()
 	}
 
 	return {

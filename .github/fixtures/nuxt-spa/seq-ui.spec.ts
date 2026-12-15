@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from '@playwright/test'
+import { expect, test, type Page, type Request, type Route } from '@playwright/test'
 
 const event = {
   id: 'event-1',
@@ -99,6 +99,82 @@ test('a failed log request can be retried without navigating away', async ({ pag
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(page.getByText('Fixture log', { exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('host changes invalidate the run and replay the applied query with the new client', async ({ page }) => {
+  const calls: Request[] = []
+  page.on('request', request => {
+    if (request.url().endsWith('/search')) calls.push(request)
+  })
+  await page.route('**/second-api/seqapi/v1/search', route => route.fulfill({
+    json: { events: [{ ...event, data: { message: 'Second source' } }] },
+  }))
+  await page.goto('/seq?q=applied')
+  await expect(page.getByText('Fixture log', { exact: true })).toBeVisible()
+  const editor = page.locator('.cm-content')
+  await editor.press('ControlOrMeta+a')
+  await page.keyboard.insertText('draft')
+  const pending = page.waitForRequest('**/fixture-api/seqapi/v1/search')
+  await page.route('**/fixture-api/seqapi/v1/search', () => { /* Wait for the next context. */ })
+  await page.getByRole('button', { name: 'Switch user' }).click()
+  const request = await pending
+  await expect(page.getByText('Fixture log', { exact: true })).toHaveCount(0)
+  const cancelled = page.waitForEvent('requestfailed', failed => failed === request)
+  await page.getByRole('button', { name: 'Switch source' }).click()
+  await cancelled
+  await expect(page.getByText('Second source')).toBeVisible()
+  await expect(editor).toHaveText('draft')
+  expect(calls.map(call => call.postDataJSON().query)).toEqual(['applied', 'applied', 'applied'])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('late success and failure from an uncancellable host cannot overwrite newer rows or loading state', async ({ page }) => {
+  const held: Route[] = []
+  await page.route('**/seqapi/v1/search', route => { held.push(route) })
+  await page.goto('/seq?q=slow&ignoreAbort')
+  const editor = page.locator('.cm-content')
+  const enter = async (value: string) => {
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText(value)
+    await editor.press('Enter')
+  }
+  await expect.poll(() => held.length).toBe(1)
+  await enter('fast')
+  await expect.poll(() => held.length).toBe(2)
+  await held[1].fulfill({ json: { events: [event] } })
+  await expect(page.getByText('Fixture log', { exact: true })).toBeVisible()
+  const stale = page.waitForEvent('requestfinished', request => request === held[0].request())
+  await held[0].fulfill({ json: { events: [{ ...event, data: { message: 'Stale' } }] } })
+  await stale
+  await expect(page.getByText('Fixture log', { exact: true })).toBeVisible()
+  await expect(page.getByText('Stale', { exact: true })).toHaveCount(0)
+  const sort = page.locator('thead svg.cursor-pointer').first()
+  await sort.click()
+  await expect.poll(() => held.length).toBe(3)
+  await sort.click()
+  await expect.poll(() => held.length).toBe(4)
+  const failed = page.waitForEvent('requestfailed', request => request === held[2].request())
+  await held[2].abort('failed')
+  await failed
+  await expect(page.getByRole('status')).toContainText('Loading logs')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await held[3].fulfill({ json: { events: [event] } })
+  await expect(page.getByText('Fixture log', { exact: true })).toBeVisible()
+  await expect(page.getByText('Stale', { exact: true })).toHaveCount(0)
+  expect(held.slice(1).map(route => route.request().postDataJSON().order)).toEqual(['desc', 'asc', 'desc'])
+})
+
+test('leaving search cancels the active aggregation and drops queued groups', async ({ page }) => {
+  const calls: Request[] = []
+  const ag = (field: string) => encodeURIComponent(JSON.stringify({ field, fn: 'count', query: field }))
+  await page.route('**/seqapi/v1/aggregation', route => { calls.push(route.request()) })
+  await page.goto(`/seq?q=first&ag=${ag('first')}&ag=${ag('queued')}`)
+  await expect.poll(() => calls.length).toBe(1)
+  const cancelled = page.waitForEvent('requestfailed', failed => failed === calls[0])
+  await page.getByRole('link', { name: 'Next log' }).click()
+  await cancelled
+  await expect(page.getByText('Second log', { exact: true })).toBeVisible()
+  expect(calls.map(call => call.postDataJSON().query)).toEqual(['first'])
 })
 
 test.describe('log search', () => {
@@ -368,5 +444,126 @@ test.describe('log search', () => {
     for (const search of searches.slice(1)) {
       expect(search.postDataJSON()).toMatchObject({ query: 'applied', from, to, order: 'asc' })
     }
+  })
+
+  test('partial responses retain rows, a new run clears warnings, and coded errors allow retry', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.route('**/seqapi/v1/search', route => route.fulfill({ json: {
+      events: [event], error: { code: 'ERROR_CODE_PARTIAL_RESPONSE', message: 'Some shards timed out' },
+    } }), { times: 1 })
+    await page.goto('/seq?q=first')
+    await expect(page.getByRole('status')).toContainText('Some shards timed out')
+    await expect(page.getByText('Fixture log', { exact: true })).toBeVisible()
+
+    await page.route('**/seqapi/v1/search', route => route.fulfill({ json: {
+      error: { code: 'ERROR_CODE_QUERY_TOO_HEAVY' },
+    } }), { times: 1 })
+    const editor = page.locator('.cm-content')
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('second')
+    await editor.press('Enter')
+    await expect(page.getByRole('alert')).toContainText('shorter time range')
+    await expect(page.getByText('Some shards timed out')).toHaveCount(0)
+    await expect(page.getByText('Fixture log', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('No results.')).toHaveCount(0)
+
+    await editor.pressSequentially('draft')
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.getByText(result('second'))).toBeVisible()
+    expect(searches[2].postDataJSON()).toEqual(searches[1].postDataJSON())
+    await expect(editor).toHaveText('seconddraft')
+    await page.route('**/seqapi/v1/search', route => route.fulfill({ json: {
+      events: [], total: '0', error: { code: 'ERROR_CODE_NO', message: 'OK' },
+    } }))
+    await editor.press('Enter')
+    await expect(page.getByText('No results.')).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('a new run cancels outstanding rows and widgets without stale notifications', async ({ page }) => {
+    const failed: Request[] = []
+    const errors: string[] = []
+    page.on('requestfailed', request => failed.push(request))
+    page.on('pageerror', error => errors.push(error.message))
+    const pending = ['search', 'aggregation', 'histogram']
+    for (const endpoint of pending) {
+      await page.route('**/seqapi/v1/' + endpoint, () => { /* Superseded below. */ }, { times: 1 })
+    }
+    const requests = pending.map(endpoint => page.waitForRequest('**/seqapi/v1/' + endpoint))
+    const ag = encodeURIComponent(JSON.stringify({ field: 'message', fn: 'count' }))
+    await page.goto(`/seq?q=old&ag=${ag}`)
+    await page.getByText('Add widget').click()
+    await page.getByText('Histogram', { exact: true }).click()
+    const old = await Promise.all(requests)
+    await page.route('**/seqapi/v1/aggregation', route => route.fulfill({ json: { aggregations: [{ buckets: [] }] } }))
+    const editor = page.locator('.cm-content')
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('new')
+    await editor.press('Enter')
+    await expect(page.getByText(result('new'))).toBeVisible()
+    await expect.poll(() => old.every(request => failed.includes(request))).toBe(true)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
+    expect(errors).toEqual([])
+  })
+
+  test('a pending separate histogram survives sorting and is not requested with the rows', async ({ page }) => {
+    const searches = trackSearches(page)
+    const held: Route[] = []
+    await page.route('**/seqapi/v1/histogram', route => { held.push(route) })
+    await page.goto('/seq?q=first')
+    await expect(page.getByText(result('first'))).toBeVisible()
+    await page.getByText('Add widget').click()
+    await page.getByText('Histogram', { exact: true }).click()
+    await expect(page.getByText('Loading histogram…')).toBeVisible()
+    await page.locator('thead svg.cursor-pointer').first().click()
+    await expect.poll(() => searches.length).toBe(2)
+    await expect(page.getByText(result('first'))).toBeVisible()
+    const { from, to } = searches[0].postDataJSON()
+    expect(searches[1].postDataJSON()).toMatchObject({ from, to, order: 'asc' })
+    expect(searches[1].postDataJSON().histogram).toBeUndefined()
+    await expect(page.getByText('Loading histogram…')).toBeVisible()
+    expect(held).toHaveLength(1)
+    await held[0].fulfill({ json: { histogram: { buckets: [] } } })
+    await expect(page.getByText('No histogram data.')).toBeVisible()
+  })
+
+  test('a new run cancels a pending next batch and clears expanded rows and warnings', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.route('**/seqapi/v1/search', route => {
+      const { offset, limit, query } = route.request().postDataJSON()
+      if (query !== 'first') return route.fallback()
+      if (offset > 0) return
+      const events = Array.from({ length: limit }, (_, index) => ({
+        ...event,
+        id: String(index),
+        data: { message: `Old row ${index}` },
+      }))
+      return route.fulfill({ json: { events, partialResponse: true } })
+    })
+    await page.goto('/seq?q=first')
+    await page.getByText('Old row 0', { exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Open in new tab' })).toBeVisible()
+    const editor = page.locator('.cm-content')
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('second')
+    const more = page.waitForRequest('**/seqapi/v1/search')
+    await page.locator('tbody tr').last().scrollIntoViewIfNeeded()
+    const request = await more
+    await expect(page.getByText('Loading more logs…')).toBeVisible()
+    await expect(page.getByText('Only partial results are available.')).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Old row 0', exact: true })).toBeAttached()
+    const { from, to, limit } = searches[0].postDataJSON()
+    expect(request.postDataJSON()).toMatchObject({ query: 'first', offset: limit, from, to })
+
+    const cancelled = page.waitForEvent('requestfailed', failed => failed === request)
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await cancelled
+    await expect(page.getByText(result('second'))).toBeVisible()
+    await expect(page.getByText('Only partial results are available.')).toHaveCount(0)
+    await expect(page.getByText('Loading more logs…')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Open in new tab' })).toHaveCount(0)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(searches.map(request => request.postDataJSON().offset)).toEqual([0, limit, 0])
   })
 })

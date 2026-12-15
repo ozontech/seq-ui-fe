@@ -37,6 +37,7 @@ export const useDataGrid = <T extends RowData>() => {
       columns: prop<ColumnDef<T>[]>().required(),
       initialState: prop<InitialTableState>().optional(),
       isLoading: prop<boolean>().optional(),
+      manualSorting: prop<boolean>().optional(false),
       loadMore: prop<() => void>().optional(),
       renderExpanded: prop<(item: T, tableApi: TanstackTable<T>) => VNode>().optional(),
       whenSortingChange: prop<(state: SortingState, changeSorting: (state: SortingState) => void) => void>().optional(),
@@ -62,6 +63,7 @@ export const useDataGrid = <T extends RowData>() => {
         columns: columns.value,
         columnResizeMode: 'onChange',
         getCoreRowModel: getCoreRowModel(),
+        manualSorting: props.manualSorting,
         getSortedRowModel: getSortedRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
         getExpandedRowModel: getExpandedRowModel(),
@@ -77,6 +79,12 @@ export const useDataGrid = <T extends RowData>() => {
           get sorting() { return sorting.value },
           get expanded() { return expanded.value },
         }
+      })
+
+      // Row ids are positional. Do not expand an unrelated log at the same
+      // index after a new search or a change of server-side sorting.
+      watch(data, rows => {
+        if (!rows.length) expanded.value = {}
       })
 
       watch(columns, (columns) => {

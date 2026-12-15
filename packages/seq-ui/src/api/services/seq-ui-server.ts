@@ -46,9 +46,7 @@ export class SeqUiServerService extends Api {
       limit,
       offset,
       order: orderEnumed,
-      histogram: {
-        interval,
-      },
+      histogram: interval ? { interval } : undefined,
     }, { signal })
 
     return {
@@ -105,13 +103,13 @@ export class SeqUiServerService extends Api {
     query?: string
     interval: string
     intervalMs?: number
-  }) {
+  }, signal?: AbortSignal) {
     const { data } = await this.seqapiV1GetHistogram({
       query,
       from,
       to,
       interval,
-    })
+    }, { signal })
     return normalizeBuckets(data.histogram?.buckets ?? [], intervalMs)
   }
 
@@ -121,14 +119,14 @@ export class SeqUiServerService extends Api {
     to: string
     aggregations?: SeqapiV1AggregationTsQueryDto[]
 		timeseries?: boolean
-  }) {
+  }, signal?: AbortSignal) {
 		let result: ResponseType<NormalizedAggregationType | NormalizedAggregationTSType> | null = null
 
 		try {
 			if (timeseries) {
 				const { data } = await this.seqapiV1GetAggregationTs({
 					...args,
-				})
+				}, { signal })
 
 				result = {
 					data: normalizeAggregationTS(data.aggregations?.[0]?.data?.result),
@@ -137,7 +135,7 @@ export class SeqUiServerService extends Api {
 			} else {
 				const { data } = await this.seqapiV1GetAggregation({
 					...args,
-				})
+				}, { signal })
 
 				result = {
 					data: normalizeAggregation(data.aggregations?.[0]?.buckets),
@@ -145,10 +143,10 @@ export class SeqUiServerService extends Api {
 				}
 			}
 		} catch (error) {
-			console.error(error)
+			if (signal?.aborted || axios.isCancel(error)) return null
 
 			if (axios.isAxiosError(error)) {
-				result = { error: error.response?.data.message || error.message }
+				result = { error: error.response?.data?.message || error.message }
 			}
 		}
 		return result
@@ -160,7 +158,7 @@ export class SeqUiServerService extends Api {
     from: string
     to: string
 		timeseries?: boolean
-  }) {
+  }, signal?: AbortSignal) {
     let result: ResponseType<NormalizedAggregationType[] | NormalizedAggregationTSType[]> | null = null
 
     const body = {
@@ -178,14 +176,14 @@ export class SeqUiServerService extends Api {
     try {
 
 			if (timeseries) {
-				const { data } = await this.seqapiV1GetAggregationTs(body)
+				const { data } = await this.seqapiV1GetAggregationTs(body, { signal })
 
 				result = {
 					data: data.aggregations?.map(({ data }) => normalizeAggregationTS(data?.result)) || [],
 					error: null,
 				}
 			} else {
-				const { data } = await this.seqapiV1GetAggregation(body)
+				const { data } = await this.seqapiV1GetAggregation(body, { signal })
 
 				result = {
 					data: data.aggregations?.map(({ buckets }) => normalizeAggregation(buckets)) || [],
@@ -193,10 +191,10 @@ export class SeqUiServerService extends Api {
 				}
 			}
     } catch (error) {
-      console.error(error)
+      if (signal?.aborted || axios.isCancel(error)) return null
 
       if (axios.isAxiosError(error)) {
-        result = { error: error.response?.data.message || error.message }
+        result = { error: error.response?.data?.message || error.message }
       }
     }
 

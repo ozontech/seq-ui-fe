@@ -181,6 +181,7 @@ export const LogTable = defineComponent({
           isLoading={props.isLoading}
           loadMore={props.loadMore}
           renderExpanded={renderExpanded}
+          manualSorting={!!props.setTimeDirection}
           whenSortingChange={whenSortingChange}
         />
       </div>

@@ -1,13 +1,14 @@
-import { ref, computed, toRaw, type Ref } from 'vue'
+import { ref, computed, toRaw } from 'vue'
+import { sub } from 'date-fns'
 import { chunk } from 'lodash'
 import { is } from 'ramda'
 
 import type { Aggregation, GroupedAggregations, SaveAggregationBody } from '#seq-ui/types/aggregations'
-import { getApi } from '#seq-ui/api/client'
 import { addRequestDelay } from '#seq-ui/helpers/add-request-delay'
 import { SeqapiV1AggregationFuncDto } from '#seq-ui/api/generated/seq-ui-server'
-import { durationToISOString, isEmptyDuration } from '#seq-ui/helpers/duration'
-import type { SearchRun } from './search/search-state'
+import { isEmptyDuration } from '#seq-ui/helpers/duration'
+import type { Duration } from '#seq-ui/types/duration'
+import type { ActiveSearch, SearchExecution } from './search/search-state'
 import { getClosestPrettyTime } from '#seq-ui/helpers/closest-pretty-time'
 import { LINEAR_CHART_POINTS_LIMIT } from '#seq-ui/constants/search'
 
@@ -17,7 +18,7 @@ type AgData = Aggregation['data']
 
 export type AggregationsState = ReturnType<typeof useAggregations>
 
-export const useAggregations = (run: Ref<SearchRun | null>) => {
+export const useAggregations = (active: ActiveSearch) => {
 	const aggregations = ref<NoDataAg[]>([])
 
 	const filteredAggregations = computed(() => {
@@ -143,119 +144,35 @@ export const useAggregations = (run: Ref<SearchRun | null>) => {
 		})
 	}
 
-	async function fetchAggregation({
-		field,
-		fn,
-		groupBy,
-		quantiles,
-		showType,
-	}: Aggregation, index?: number) {
-		clearErrors(false, index)
+	async function fetchChunk(group: GroupedAggregations, current: SearchExecution, targets = group.aggregations) {
+		const { run, client, signal } = current
+		const boundary = (value: Duration | undefined, fallback: string) => {
+			if (!value || isEmptyDuration(value)) return fallback
+			return (value.date ?? sub(run.startedAt, value)).toISOString()
+		}
+		const from = boundary(group.from, run.from)
+		const to = boundary(group.to, run.to)
+		const [step] = getClosestPrettyTime({ from, to, count: LINEAR_CHART_POINTS_LIMIT })
 
-		const current = run.value
-		if (!current) return
-		const { from, to } = current
-		const prettyTimeInterval = getClosestPrettyTime({ from, to, count: LINEAR_CHART_POINTS_LIMIT })[0]
-
-		const result = await getApi().seqUiServer.fetchAggregation({
-			query: current.spec.expression,
+		const result = await client.fetchAggregationsChunk({
+			aggs: group.aggregations.map(agg => ({ ...agg, interval: `${step}ms` })),
+			query: group.query || run.requestQuery,
 			from,
 			to,
-			aggregations: [
-				{
-					field,
-					group_by: groupBy || undefined,
-					agg_func: fn || defaultFn(),
-					quantiles: fn === SeqapiV1AggregationFuncDto.AfQuantile ? quantiles : undefined,
-					interval: `${prettyTimeInterval}ms`,
-				},
-			],
-			timeseries: showType === 'linear-chart',
-		})
+			timeseries: group.showType === 'linear-chart',
+		}, signal).catch(() => null)
 
-		if (current !== run.value) return
-		if (result?.error && is(String, result.error) && index !== undefined) {
-			error.value = {
-				...error.value,
-				[index]: result.error,
-			}
-		}
-
-		return result?.data
-	}
-
-	async function fetchIndependentAggregation(
-		aggregation: GroupedAggregations,
-		index?: number,
-	) {
-		clearErrors(false, index)
-		const { from, to, aggregations, showType } = aggregation
-		const current = run.value
-		if (!current) return
-		const requestFrom = isEmptyDuration(from) ? current.from : durationToISOString(from)
-		const requestTo = isEmptyDuration(to) ? current.to : durationToISOString(to)
-
-		const prettyTimeInterval = getClosestPrettyTime({
-			from: requestFrom,
-			to: requestTo,
-			count: LINEAR_CHART_POINTS_LIMIT,
-		})[0]
-
-		const body = {
-			query: aggregation.query || current.spec.expression,
-			from: requestFrom,
-			to: requestTo,
-			index,
-			aggregations: aggregations.map((agg) => ({
-				field: agg.field,
-				group_by: agg.groupBy || undefined,
-				agg_func: agg.fn || defaultFn(),
-				interval: `${prettyTimeInterval}ms`,
-				quantiles: agg.fn === SeqapiV1AggregationFuncDto.AfQuantile ? agg.quantiles : undefined,
-			})),
-			timeseries: showType === 'linear-chart',
-		}
-
-		const result = await getApi().seqUiServer.fetchAggregation(body)
-
-		if (current !== run.value) return
-		if (result?.error && is(String, result.error) && index !== undefined) {
-			error.value = {
-				...error.value,
-				[index]: result.error,
-			}
-		}
-
-		return result?.data
-	}
-
-	async function fetchChunk(aggs: GroupedAggregations, current: SearchRun) {
-		const requestFrom = isEmptyDuration(aggs.from) ? current.from : durationToISOString(aggs.from)
-		const requestTo = isEmptyDuration(aggs.to) ? current.to : durationToISOString(aggs.to)
-		const prettyTimeInterval = getClosestPrettyTime({
-			from: requestFrom,
-			to: requestTo,
-			count: LINEAR_CHART_POINTS_LIMIT,
-		})[0]
-
-		const result = await getApi().seqUiServer.fetchAggregationsChunk({
-			aggs: aggs.aggregations.map((agg) => ({ ...agg, interval: `${prettyTimeInterval}ms` })),
-			query: aggs.query || current.spec.expression,
-			from: requestFrom,
-			to: requestTo,
-			timeseries: aggs.showType === 'linear-chart',
-		})
-
-		if (current !== run.value) return
-		aggs.aggregations.forEach((widget, position) => {
+		if (current !== active.value || signal.aborted) return
+		targets.forEach((widget, position) => {
 			// Network grouping must not reorder the widgets in the URL.
 			const index = aggregations.value.indexOf(widget)
 			if (index < 0) return
-			if (typeof result?.error === 'string') {
-				error.value = { ...error.value, [index]: result.error }
-			}
 			const item = result?.data?.[position]
-			if (!item) return
+			if (!item) {
+				const message = typeof result?.error === 'string' ? result.error : 'Could not load aggregation.'
+				error.value = { ...error.value, [index]: message }
+				return
+			}
 			aggregationsData.value[index] = item.aggregation
 			aggregations.value[index].total = item.total
 		})
@@ -263,11 +180,14 @@ export const useAggregations = (run: Ref<SearchRun | null>) => {
 
 	async function fetchAggregations() {
 		clearAggregationsData()
-		const current = run.value
+		const current = active.value
 		if (!current) return
-		for (const group of groupAggregations(filteredAggregations.value)) {
-			if (current !== run.value) return
-			await addRequestDelay(fetchChunk(group, current), 1000)
+		const groups = groupAggregations(filteredAggregations.value)
+		for (const [index, group] of groups.entries()) {
+			if (current !== active.value || current.signal.aborted) return
+			const request = fetchChunk(group, current)
+			if (index === groups.length - 1) return request
+			await addRequestDelay(request, 1000, current.signal)
 		}
 	}
 
@@ -345,14 +265,10 @@ export const useAggregations = (run: Ref<SearchRun | null>) => {
 		}
 
 		const widget = aggregations.value[index]
-		const data = await fetchIndependentAggregation({
-			...aggregation,
-			aggregations: [aggregation],
-		}, index)
-		if (!data || !widget || widget !== aggregations.value[index]) return
-
-		aggregationsData.value[index] = data.aggregation
-		aggregations.value[index].total = data.total
+		const current = active.value
+		if (current && widget) {
+			await fetchChunk({ ...aggregation, aggregations: [aggregation] }, current, [widget])
+		}
 	}
 
 	async function createAggregation() {
@@ -369,13 +285,9 @@ export const useAggregations = (run: Ref<SearchRun | null>) => {
 		field: string
 		fn: SeqapiV1AggregationFuncDto
 	}) {
-		const index = aggregations.value.push(ag) - 1
-		const widget = aggregations.value[index]
-		const data = await fetchAggregation(ag, index)
-		if (!data || widget !== aggregations.value[index]) return
-
-		aggregationsData.value[index] = data.aggregation
-		widget.total = data.total
+		aggregations.value.push(ag)
+		const current = active.value
+		if (current) await fetchChunk({ ...ag, aggregations: [ag] }, current)
 	}
 
 	function setAggregations(list: Aggregation[]) {

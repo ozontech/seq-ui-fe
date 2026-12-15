@@ -16,6 +16,7 @@ export const MessagesLayout = defineComponent({
 
     function renderContent() {
       const current = logs.run.value
+      if (logs.waitingForContext.value) return <div role="status">Waiting for the data source…</div>
       if (!current) {
         return (
           <section class="flex flex-col items-center gap-2 py-12 text-center">
@@ -50,7 +51,8 @@ export const MessagesLayout = defineComponent({
           />
           {logs.histogram.error.value && <div role="alert">Could not load histogram.</div>}
           {results.warning.value && <div role="status">{results.warning.value}</div>}
-          {(!results.error.value || results.data.value.length > 0) && (
+          {results.isLoading.value && <div role="status" class="sr-only">Loading logs…</div>}
+          {results.phase.value !== 'error' && (
             <LogTable
               data={results.data.value}
               query={current.spec.expression}
@@ -62,9 +64,10 @@ export const MessagesLayout = defineComponent({
               pinned={logs.pinned.value}
             />
           )}
-          {results.error.value && (
+          {results.isLoadingMore.value && <div role="status">Loading more logs…</div>}
+          {(results.error.value || results.loadMoreError.value) && (
             <div role="alert" class="flex items-center gap-3">
-              {results.error.value}
+              {results.error.value || results.loadMoreError.value}
               <Button variant="secondary" whenClick={results.retry}>Retry</Button>
             </div>
           )}

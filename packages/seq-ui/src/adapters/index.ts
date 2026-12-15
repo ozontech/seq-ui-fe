@@ -1,5 +1,5 @@
 import Axios from 'axios'
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 
 import type { SeqUiAdapters } from './types'
 
@@ -44,7 +44,7 @@ const createDefaults = (): SeqUiAdapters => ({
 	},
 })
 
-let adapters = createDefaults()
+const adapters = shallowRef(createDefaults())
 let version = 0
 
 /**
@@ -52,17 +52,17 @@ let version = 0
  * Можно вызывать несколько раз — например, слой задаёт `config`, а плагин хоста потом `auth` и `notify`.
  */
 export const configureSeqUi = (overrides: Partial<SeqUiAdapters>) => {
-	adapters = {
-		...adapters,
+	version++
+	adapters.value = {
+		...adapters.value,
 		...overrides,
 	}
-	version++
 }
 
 /** Типизирует объект адаптеров в коде хоста */
 export const defineSeqUiAdapters = (overrides: Partial<SeqUiAdapters>) => overrides
 
 /** Читать в момент использования, а не при импорте модуля: хост может переопределить адаптеры позже */
-export const useSeqUi = (): SeqUiAdapters => adapters
+export const useSeqUi = (): SeqUiAdapters => adapters.value
 
 export const getSeqUiAdaptersVersion = () => version

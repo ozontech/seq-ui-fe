@@ -9,14 +9,19 @@ const createApi = () => {
 	}
 }
 
-let api: ReturnType<typeof createApi> | null = null
-let apiVersion = -1
+let cached: {
+	version: number
+	url: string
+	user: string | undefined
+	api: ReturnType<typeof createApi>
+} | undefined
 
 export const getApi = () => {
-	// пересоздаём клиент, если хост переопределил адаптеры после первого запроса
-	if (!api || apiVersion !== getSeqUiAdaptersVersion()) {
-		api = createApi()
-		apiVersion = getSeqUiAdaptersVersion()
+	const { config, auth } = useSeqUi()
+	const version = getSeqUiAdaptersVersion()
+	const user = auth.user.value?.name
+	if (!cached || cached.version !== version || cached.url !== config.apiUrl || cached.user !== user) {
+		cached = { version, url: config.apiUrl, user, api: createApi() }
 	}
-	return api
+	return cached.api
 }

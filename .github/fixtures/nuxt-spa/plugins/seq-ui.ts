@@ -7,10 +7,17 @@ export default defineNuxtPlugin({
   setup() {
     configureSeqUi({
       config: { apiUrl: '/fixture-api' },
-      http: (Service, baseURL) => new Service(axios.create({
-        baseURL,
-        headers: { 'X-Seq-Fixture': 'host' },
-      })),
+      http: (Service, baseURL) => {
+        const http = axios.create({ baseURL, headers: { 'X-Seq-Fixture': 'host' } })
+        // Exercise stale responses from hosts whose transport cannot cancel requests.
+        if (new URLSearchParams(location.search).has('ignoreAbort')) {
+          http.interceptors.request.use(config => {
+            delete config.signal
+            return config
+          })
+        }
+        return new Service(http)
+      },
     })
   },
 })
