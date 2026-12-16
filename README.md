@@ -26,6 +26,12 @@ npm install
 npm run dev
 ```
 
+For an anonymous test API, set `SEQ_UI_DEV_API_URL=http://localhost:5555/`
+in `apps/standalone/.env.development.local` and restart the dev server.
+Vite proxies API requests without cookies or authorization headers.
+Remove the setting to use the default `public/config.json` again.
+Production builds and preview use their regular configuration.
+
 ### Type-Check, Compile and Minify for Production
 
 ```sh
