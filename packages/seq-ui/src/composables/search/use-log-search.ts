@@ -46,7 +46,7 @@ export function useLogSearch({
 
   const draft = ref('')
   const picker = useInterval()
-  const columns = useLogColumns(columnStorageKey)
+  const columns = useLogColumns(columnStorageKey, navigation)
   const applied = shallowRef<SearchSpec | null>(null)
   const active = shallowRef<SearchExecution | null>(null)
   const run = computed(() => active.value?.run ?? null)

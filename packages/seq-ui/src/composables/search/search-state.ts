@@ -54,6 +54,7 @@ export type SearchLocation = {
   widgets: WidgetConfig
   results?: ResultLocation
   preset?: TimeRange
+  columns?: string[]
 }
 
 export type SearchNavigation = {
@@ -61,4 +62,5 @@ export type SearchNavigation = {
   push: (spec: SearchSpec, widgets: WidgetConfig, results?: ResultLocation, preset?: TimeRange) => void
   replaceResults?: (spec: SearchSpec, results: ResultLocation, preset?: TimeRange) => void
   replaceWidgets: (widgets: WidgetConfig) => void
+  replaceColumns?: (columns: string[]) => void
 }

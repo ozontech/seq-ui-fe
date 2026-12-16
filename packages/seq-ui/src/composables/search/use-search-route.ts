@@ -4,12 +4,14 @@ import { parsePage } from '#seq-ui/helpers/log-pagination'
 import { defaultRange, parseRange, type TimeRange } from './range'
 import type { ResultLocation, SearchLocation, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
 import { aggregationConfig } from './widget-config'
+import { parseColumns } from './use-log-columns'
 
 export type SearchCodec = {
   decode: (query: LocationQuery) => SearchLocation
   encode: (spec: SearchSpec, widgets: WidgetConfig, results?: ResultLocation) => LocationQueryRaw
   encodeResults?: (spec: SearchSpec, results: ResultLocation) => LocationQueryRaw
   encodeWidgets: (widgets: WidgetConfig, expression: string) => LocationQueryRaw
+  encodeColumns?: (columns: string[]) => LocationQueryRaw
 }
 
 function decodeAggregation(raw: string | null) {
@@ -42,7 +44,7 @@ function resultParams({ expression, range }: SearchSpec, results?: ResultLocatio
 }
 
 export const standaloneCodec: SearchCodec = {
-  decode({ q, from, to, ag, histogram, page, order }) {
+  decode({ q, from, to, ag, histogram, page, order, columns }) {
     const aggregations = (Array.isArray(ag) ? ag : [ag]).flatMap(decodeAggregation)
     const widgets = { histogram: histogram === 'true', aggregations }
     const autoStart = q !== undefined || widgets.histogram || aggregations.length > 0
@@ -50,6 +52,7 @@ export const standaloneCodec: SearchCodec = {
     const expression = (Array.isArray(q) ? q[0] : q) ?? ''
     return {
       expression: autoStart ? expression : null,
+      columns: parseColumns(columns),
       range: parseRange(typeof from === 'string' ? from : undefined, typeof to === 'string' ? to : undefined),
       widgets,
       results: {
@@ -62,6 +65,7 @@ export const standaloneCodec: SearchCodec = {
     return { ...resultParams(spec, results), ...widgetParams(widgets) }
   },
   encodeResults: resultParams,
+  encodeColumns: columns => ({ columns: columns.join(',') }),
   encodeWidgets(widgets, expression) {
     return { q: expression, ...widgetParams(widgets) }
   },
@@ -121,6 +125,13 @@ export function createSearchNavigation(router: Router, codec: SearchCodec = stan
   }
 
   const encodeResults = codec.encodeResults
+  const encodeColumns = codec.encodeColumns
+  function replace(query: LocationQueryRaw) {
+    const prior = pending?.base === route.value ? pending : undefined
+    const state = prior ?? current.value
+    if (!state) return
+    return write(query, state.expression, prior?.push ?? false, state.preset)
+  }
   return {
     current,
     push(spec, widgets, results, preset) {
@@ -128,6 +139,7 @@ export function createSearchNavigation(router: Router, codec: SearchCodec = stan
     },
     replaceResults: encodeResults && ((spec, results, preset) =>
       write(encodeResults(spec, results), spec.expression, false, preset)),
+    replaceColumns: encodeColumns && (columns => replace(encodeColumns(columns))),
     replaceWidgets(widgets) {
       const prior = pending?.base === route.value ? pending : undefined
       const state = prior ?? current.value

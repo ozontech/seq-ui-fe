@@ -2,8 +2,61 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { jiti, setup } from './setup.mjs'
 
+const { createMemoryHistory, createRouter } = await jiti.import('vue-router')
+const { createApp, effectScope } = await jiti.import('vue')
+const { configureSeqUi } = await jiti.import('#seq-ui/adapters')
+const { createSearchNavigation, standaloneCodec } = await jiti.import('#seq-ui/composables/search/use-search-route')
+const { useLogSearch } = await jiti.import('#seq-ui/composables/search/use-log-search')
 const { jsonField, webUrl } = await jiti.import('#seq-ui/components/log-field/structured-value')
 const { formatLogTime } = await jiti.import('#seq-ui/helpers/timezones')
+const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('link columns override local preferences without executing a search or rewriting local settings', async t => {
+  const storage = new Map([['columns', 'local']])
+  configureSeqUi({ storage })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'logs', component: {} }] })
+  await router.push('/?columns=service,level,service&columns=_id,level,host#fields')
+  const { api, calls } = setup(1)
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const navigation = createSearchNavigation(router)
+  const search = scope.run(() => useLogSearch({ getClient: () => api, navigation, columnStorageKey: 'columns' }))
+  const selected = () => search.columns.selected.value
+  assert.deepEqual(selected(), ['service', 'level', 'host'])
+  assert.equal(search.run.value, null)
+  assert.deepEqual(calls, [])
+  assert.equal(storage.get('columns'), 'local')
+  await router.push('/?q=demo#hash')
+  await settle()
+  assert.deepEqual(selected(), ['local'])
+  const run = search.run.value
+  search.setQuery('working draft')
+  search.columns.set(['trace', 'service', 'trace'])
+  await settle()
+  assert.equal(search.run.value, run)
+  assert.equal(search.draft.value, 'working draft')
+  assert.deepEqual(router.currentRoute.value.query, { q: 'demo', columns: 'trace,service' })
+  assert.equal(router.currentRoute.value.hash, '#hash')
+  assert.equal(storage.get('columns'), 'trace,service')
+  await router.push('/?q=demo&columns=')
+  assert.deepEqual(selected(), [])
+  await router.push('/?q=demo')
+  assert.deepEqual(selected(), ['trace', 'service'])
+  assert.equal(calls.filter(c => c.path.endsWith('/search')).length, 1)
+  assert.deepEqual(standaloneCodec.decode({ columns: 'timestamp,actions,_id,level,level' }).columns, ['level'])
+})
+
+test('overlapping widget and column changes preserve both query fragments', async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'logs', component: {} }] })
+  await router.push('/?q=x&env=test#keep')
+  const nav = createSearchNavigation(router)
+  await Promise.all([
+    nav.replaceWidgets({ histogram: true, aggregations: [] }),
+    nav.replaceColumns(['b', 'a']),
+  ])
+  assert.deepEqual(router.currentRoute.value.query, { q: 'x', env: 'test', histogram: 'true', columns: 'b,a' })
+  assert.equal(router.currentRoute.value.hash, '#keep')
+})
 
 test('nested log JSON retains numeric tokens, duplicate keys and URL safety', () => {
   const root = jsonField(' {"a:b":[9007199254740993, 1.234567890123456789, {"k":"a\\"b"}], "a:b":null } ')
