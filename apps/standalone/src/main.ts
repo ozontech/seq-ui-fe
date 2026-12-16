@@ -8,20 +8,19 @@ import { registerSeqUiRouter } from '#seq-ui/routes'
 import { App } from './App'
 import router from './router'
 
-// В проде config.sh пишет config.js синхронно, в dev public/config.js догружает config.json асинхронно
-const loadConfig = async (): Promise<Window['__CONFIG__']> => {
-  return window.__CONFIG__ ?? fetch(new URL('/config.json', document.location.origin)).then((response) => response.json())
+const loadConfig = async (): Promise<NonNullable<Window['__CONFIG__']>> => {
+  if (window.__CONFIG__) return window.__CONFIG__
+
+  const response = await fetch('/config.json')
+  if (!response.ok) throw new Error(`Failed to load /config.json (HTTP ${response.status})`)
+  return response.json()
 }
 
 const bootstrap = async () => {
-  const config = await loadConfig()
+  const apiUrl = import.meta.env.DEV ? '/__seq_api/' : (await loadConfig()).SEQ_UI_URL
 
-  // Адаптеры standalone-сборки: адрес бэкенда из конфига, уведомления через vue-sonner,
-  // авторизации нет (дефолт ядра)
   configureSeqUi({
-    config: {
-      apiUrl: config.SEQ_UI_URL,
-    },
+    config: { apiUrl },
     notify: sonnerNotify,
   })
   registerSeqUiRouter(router)
