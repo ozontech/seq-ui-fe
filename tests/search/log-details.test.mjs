@@ -9,6 +9,8 @@ const { createSearchNavigation, standaloneCodec } = await jiti.import('#seq-ui/c
 const { useLogSearch } = await jiti.import('#seq-ui/composables/search/use-log-search')
 const { jsonField, webUrl } = await jiti.import('#seq-ui/components/log-field/structured-value')
 const { formatLogTime } = await jiti.import('#seq-ui/helpers/timezones')
+const { repeatInput } = await jiti.import('#seq-ui/composables/delayed/repeat')
+const { withFieldCondition } = await jiti.import('#seq-ui/helpers/log-query')
 const { useLogActions } = await jiti.import('#seq-ui/composables/use-log-actions')
 const { useFieldSearch } = await jiti.import('#seq-ui/composables/use-field-search')
 const { SEQ_UI_ROUTES } = await jiti.import('#seq-ui/routes')
@@ -105,4 +107,41 @@ test('a field search and service errors keep the optional source and environment
   assert.deepEqual(Object.fromEntries(url.searchParams), { ...range, env: 'qa', q: 'service:"a\\tb\\r\\nc\\*"' })
   await router.push('/logs/1')
   assert.equal(actions.serviceErrors.value, '/console/error-groups?service=billing')
+})
+
+test('live and delayed drafts escape controls, quotes, literal backslashes and wildcard values identically', t => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const { api, calls } = setup(0)
+  const search = scope.run(() => useLogSearch({ getClient: () => api }))
+  const change = { type: 'add', key: 'service', value: 'a\tb\r\nc"\\n*\u0000' }
+  const expected = 'service:"a\\tb\\r\\nc\\"\\\\n\\*\\u0000"'
+  search.editQuery(change)
+  assert.equal(search.draft.value, expected)
+  assert.deepEqual(calls, [])
+  const copy = repeatInput({ status: 'done', request: { query: '' } }, [], [], change)
+  assert.equal(copy.query, expected)
+})
+
+test('saved log refinements prepare independent drafts and leave the task and its layout intact', () => {
+  const edit = { key: 'service', value: 'abc "d"\\e', type: 'exclude' }
+  const base = 'a OR b'
+  assert.equal(withFieldCondition('', { ...edit, type: 'add' }), 'service:"abc \\"d\\"\\\\e"')
+  const task = { status: 'done', request: {
+    query: base, from: '2026-01-01T00:00:00Z', to: '2026-01-01T01:00:00Z',
+    size: 42, retention: '48h', with_docs: true, histogram: { interval: '1m' },
+  } }
+  const original = structuredClone(task)
+  const widgets = Object.freeze([{ field: 'host', fn: 'count' }])
+  const exclude = repeatInput(task, widgets, ['service'], edit)
+  assert.equal(exclude.query, '(a OR b) AND NOT service:"abc \\"d\\"\\\\e"')
+  assert.equal(exclude.retention, '48h')
+  assert.equal(exclude.widgets.histogram, true)
+  assert.equal(exclude.withDocs, true)
+  assert.equal(exclude.size, 42)
+  const top = repeatInput(task, widgets, ['service'], { key: 'service', type: 'count' })
+  assert.equal(top.query, base)
+  assert.deepEqual(top.widgets.aggregations, [...widgets, { field: 'service', fn: 'count' }])
+  assert.equal(repeatInput(task, widgets, []).widgets.aggregations.length, 1)
+  assert.deepEqual(task, original)
 })
