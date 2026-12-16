@@ -23,6 +23,7 @@ export interface SeqUiAdapters {
 	http: <T>(Service: ApiConstructor<T>, baseURL: string) => T
 	auth: {
 		user: Ref<SeqUiUser | null>
+		canManageMassExport?: Readonly<Ref<boolean>>
 	}
 	notify: Record<'success' | 'info' | 'warn' | 'error', NotifyFn>
 	logger: Pick<Console, 'error' | 'warn' | 'info'>
