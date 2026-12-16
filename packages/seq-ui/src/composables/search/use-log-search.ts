@@ -3,6 +3,7 @@ import { isEqual } from 'lodash'
 import { storeToRefs } from 'pinia'
 
 import { firstView } from '#seq-ui/helpers/log-pagination'
+import { withFieldCondition } from '#seq-ui/helpers/log-query'
 import { searchPageSize } from '#seq-ui/api/search-limits'
 import { getApi } from '#seq-ui/api/client'
 import { useSeqUi } from '#seq-ui/adapters'
@@ -68,12 +69,8 @@ export function useLogSearch({
     draft.value = value
   }
 
-  function editQuery({ type, key, value }: EditToQueryOptions) {
-    const escaped = value.replace(/[\t\r\n]/g, '').replace(/["\\]/g, '\\$&')
-    const clause = `${type === 'exclude' ? 'NOT ' : ''}${key}:"${escaped}"`
-    const text = draft.value.trim()
-    const base = /\bOR\b/i.test(text) ? `(${text})` : text
-    setQuery(base ? `${base} AND ${clause}` : clause)
+  function editQuery(change: EditToQueryOptions) {
+    setQuery(withFieldCondition(draft.value, change))
   }
 
   let disposed = false

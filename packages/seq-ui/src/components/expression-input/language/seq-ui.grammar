@@ -62,7 +62,7 @@ expr[@isGroup=Expression] {
 	Exists { "_exists_:" }
 
 	Key {
-		(@asciiLetter | @digit | "-" | "@" | "_" )+
+		(@asciiLetter | @digit | "-" | "@" | "_" | ".")+
 	}
 
 	DirtyOperator {

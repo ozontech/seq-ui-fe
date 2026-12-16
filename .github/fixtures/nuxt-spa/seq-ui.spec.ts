@@ -248,7 +248,7 @@ test('a host can reorder and dispose independent searches without sharing drafts
   await alpha.getByText('Exclude field').click()
   await alpha.getByText('Toggle trace').click()
   await page.getByText('Reverse blocks').click()
-  await expect(alpha.locator('.cm-content')).toHaveText('(alpha OR beta) AND NOT service:"a\\"bc"')
+  await expect(alpha.locator('.cm-content')).toHaveText('(alpha OR beta) AND NOT service:"a\\"b\\nc"')
   await expect(gamma.locator('.cm-content')).toHaveText('gamma')
   await expect(alpha.locator('output')).toHaveText('trace_id')
   await expect(gamma.locator('output')).toBeEmpty()
