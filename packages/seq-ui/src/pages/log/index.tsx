@@ -1,3 +1,4 @@
+import { RequestError } from '#seq-ui/components/request-error'
 import { defineComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
@@ -40,10 +41,9 @@ export default defineComponent({
           return <NotFound />
         case 'error':
           return (
-            <div role="alert" class="flex items-center gap-3">
-              Could not load log.
+            <RequestError message="Could not load log.">
               <Button variant="secondary" whenClick={retry}>Retry</Button>
-            </div>
+            </RequestError>
           )
         case 'ready':
           return (

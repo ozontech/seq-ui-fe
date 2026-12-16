@@ -812,6 +812,12 @@ test.describe('log search', () => {
     await page.keyboard.insertText('second')
     await editor.press('Enter')
     await expect(page.getByRole('alert')).toContainText('shorter time range')
+    const alert = page.getByRole('alert')
+    const message = await alert.getByText(/shorter time range/).boundingBox()
+    const retry = await alert.getByRole('button', { name: 'Retry' }).boundingBox()
+    for (const box of [message!, retry!]) {
+      expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2)
+    }
     await expect(page.getByText('Some shards timed out')).toHaveCount(0)
     await expect(page.getByText('Fixture log', { exact: true })).toHaveCount(0)
     await expect(page.getByText('No results.')).toHaveCount(0)

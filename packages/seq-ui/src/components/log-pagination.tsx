@@ -1,3 +1,4 @@
+import { RequestError } from '#seq-ui/components/request-error'
 import { defineComponent, ref, watch, type ExtractPublicPropTypes } from 'vue'
 import { ChevronLeft, ChevronRight, List, ListOrdered } from 'lucide-vue-next'
 import { Button } from '#seq-ui-kit'
@@ -91,10 +92,9 @@ export const LogPagination = defineComponent({
             : controls(page, props.totalPages))}
           {props.isChangingPage && <span role="status">Loading {target}. Showing {shown}.</span>}
           {props.pageError && (
-            <div role="alert" class="flex items-center gap-2">
-              Could not load {target}. Showing {shown}. {props.pageError}
+            <RequestError message={`Could not load ${target}. Showing ${shown}. ${props.pageError}`}>
               <Button variant="secondary" size="sm" whenClick={props.retry}>Retry</Button>
-            </div>
+            </RequestError>
           )}
         </nav>
       )

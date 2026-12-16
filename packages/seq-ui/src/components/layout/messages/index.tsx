@@ -1,3 +1,4 @@
+import { RequestError } from '#seq-ui/components/request-error'
 import { defineComponent, ref, watch } from 'vue'
 import { Search, X } from 'lucide-vue-next'
 import { Button } from '#seq-ui-kit'
@@ -24,6 +25,7 @@ export const MessagesLayout = defineComponent({
 
     function renderContent() {
       const current = logs.run.value
+      const error = results.error.value || results.loadMoreError.value
       if (logs.waitingForContext.value) return <div role="status">Waiting for the data source…</div>
       if (!current) {
         return (
@@ -100,11 +102,10 @@ export const MessagesLayout = defineComponent({
             </div>
           )}
           {results.isLoadingMore.value && <div role="status">Loading more logs…</div>}
-          {(results.error.value || results.loadMoreError.value) && (
-            <div role="alert" class="flex items-center gap-3">
-              {results.error.value || results.loadMoreError.value}
+          {error && (
+            <RequestError message={error}>
               <Button variant="secondary" whenClick={results.retry}>Retry</Button>
-            </div>
+            </RequestError>
           )}
         </>
       )
