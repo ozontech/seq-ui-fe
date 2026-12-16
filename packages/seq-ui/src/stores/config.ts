@@ -5,7 +5,7 @@ import { loadLimits } from '#seq-ui/api/search-limits'
 import { getApi } from '#seq-ui/api/client'
 import { useSeqUi } from '#seq-ui/adapters'
 
-const DEFAULT_EXPORT_LIMIT = 100_000
+export const DEFAULT_EXPORT_LIMIT = 100_000
 
 export const LS_TOURS_KEY = 'tours'
 export const LS_COLUMNS_KEY = 'columns'

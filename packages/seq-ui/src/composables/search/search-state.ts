@@ -18,7 +18,8 @@ export type SearchRun = Readonly<{
 }>
 
 export type SearchClient = Pick<SeqUiServerService,
-  'fetchMessages' | 'fetchHistogram' | 'fetchAggregationsChunk'> & LimitsSource
+  'fetchMessages' | 'fetchHistogram' | 'fetchAggregationsChunk'> &
+  Partial<Pick<SeqUiServerService, 'streamExport'>> & LimitsSource
 
 export type { ResultView }
 
@@ -40,6 +41,7 @@ export type PaginationState = {
 export type SearchExecution = Readonly<{
   run: SearchRun
   client: SearchClient
+  limitsKey?: string
   pageSize: Promise<number>
   signal: AbortSignal
 }>

@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { DEFAULT_LIMIT } from '#seq-ui/constants/search'
 import {
-  Api, SeqapiV1AggregationFuncDto, SeqapiV1OrderDto, SeqapiV1ErrorCodeDto,
+  Api, ContentType, SeqapiV1AggregationFuncDto, SeqapiV1OrderDto, SeqapiV1ErrorCodeDto,
   type SeqapiV1ErrorDto, type SeqapiV1AggregationTsQueryDto, type SeqapiV1SearchRequestDto,
 } from '../generated/seq-ui-server'
 import { normalizeMessage } from '#seq-ui/normalizers/events'
@@ -27,6 +27,14 @@ export type FetchMessagesRequest = PageRequest & {
 type SearchBody = SeqapiV1SearchRequestDto & { offset_id?: string }
 
 export type FetchMessagesNormalizedData = Awaited<ReturnType<InstanceType<typeof SeqUiServerService>['fetchMessages']>>
+
+export type ExportOptions = {
+  limit: number
+  offset: number
+} & ({ format: 'csv'; fields: string[] } | { format: 'jsonl' })
+
+export type ExportRequest = ExportOptions & { query: string; from: string; to: string }
+export type SavedExportRequest = ExportOptions & { search_id: string }
 
 export type ResponseType<T> = {
   data?: T
@@ -120,9 +128,20 @@ export class SeqUiServerService extends Api {
     return fields.map(({ name }) => name || '')
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  async streamExport(body: unknown): Promise<Response> {
-    return {} as Response
+  async streamExport(body: ExportRequest | SavedExportRequest, signal?: AbortSignal): Promise<Response> {
+    // Keep host interceptors, credentials and baseURL. The generated JSON
+    // endpoint would buffer and parse the whole file before returning.
+    const response = await this.http.request<ReadableStream<Uint8Array>>({
+      method: 'POST', path: 'search_id' in body ? '/seqapi/v1/async_search/export' : '/seqapi/v1/export',
+      body, type: ContentType.Json,
+      adapter: 'fetch', format: 'stream', timeout: 0, signal,
+    })
+    const headers = new Headers()
+    for (const name of ['content-length', 'content-encoding', 'content-type']) {
+      const value = response.headers[name]
+      if (value != null) headers.set(name, String(value))
+    }
+    return new Response(response.status === 204 ? null : response.data, { status: response.status, headers })
   }
 
   async fetchKeywords() {
