@@ -118,6 +118,30 @@ export default defineNuxtModule<ModuleOptions>({
 					file: resolve('../src/pages/log/index.tsx'),
 					meta,
 				},
+				{
+					name: SEQ_UI_ROUTES.errorGroups,
+					path: joinPath(options.basePath, 'error-groups'),
+					file: resolve('../src/pages/error-groups/index.tsx'),
+					meta,
+				},
+				{
+					name: SEQ_UI_ROUTES.errorGroupsTop,
+					path: joinPath(options.basePath, 'error-groups/top'),
+					file: resolve('../src/pages/error-groups/top.tsx'),
+					meta,
+				},
+				{
+					name: SEQ_UI_ROUTES.errorGroupsDiff,
+					path: joinPath(options.basePath, 'error-groups/diff'),
+					file: resolve('../src/pages/error-groups/diff.tsx'),
+					meta,
+				},
+				{
+					name: SEQ_UI_ROUTES.errorGroup,
+					path: joinPath(options.basePath, 'error-groups/:id'),
+					file: resolve('../src/pages/error-groups/details.tsx'),
+					meta,
+				},
 			)
 		})
 

@@ -42,4 +42,24 @@ export const createSeqUiRoutes = (basePath = '/'): RouteRecordRaw[] => [
 		name: SEQ_UI_ROUTES.log,
 		component: () => import('./pages/log'),
 	},
+	{
+		path: joinPath(basePath, 'error-groups'),
+		name: SEQ_UI_ROUTES.errorGroups,
+		component: () => import('./pages/error-groups/index'),
+	},
+	{
+		path: joinPath(basePath, 'error-groups/top'),
+		name: SEQ_UI_ROUTES.errorGroupsTop,
+		component: () => import('./pages/error-groups/top'),
+	},
+	{
+		path: joinPath(basePath, 'error-groups/diff'),
+		name: SEQ_UI_ROUTES.errorGroupsDiff,
+		component: () => import('./pages/error-groups/diff'),
+	},
+	{
+		path: joinPath(basePath, 'error-groups/:id'),
+		name: SEQ_UI_ROUTES.errorGroup,
+		component: () => import('./pages/error-groups/details'),
+	},
 ]
