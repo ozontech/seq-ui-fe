@@ -9,6 +9,7 @@
     ".nuxt/nuxt.d.ts",
     "search-contract.ts",
     "pages/blocks.vue",
+    "pages/ui-kit.vue",
     "components/SearchBlock.vue",
     "components/HostLogPagination.ts",
     "components/HostSearchControls.ts"

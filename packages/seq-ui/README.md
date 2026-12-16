@@ -72,6 +72,13 @@ export default defineNuxtPlugin(() => {
   Слот хоста может использовать логику ядра: компоненты (`#seq-ui/components/...`, например `ExpressionInput` с `bare`),
   сторы, хелперы и `useLogActions` (пермалинк, копирование JSON, соседние сообщения).
 
+### Общие компоненты
+
+Из `#seq-ui-kit` можно импортировать `Progress`, `ConfirmDialog` и их типы `ProgressProps`, `ConfirmDialogProps`.
+
+- `Progress` принимает доступное имя `label`, текущее значение `value` и максимум `max` (по умолчанию 100). Пропустите значение или передайте `null`, если объём работы неизвестен. Ноль означает начало измеримого прогресса.
+- У `ConfirmDialog` родитель управляет `open` и передаёт `title`, `description`, `whenConfirm` и `whenCancel`. Родитель закрывает диалог после выбора. Escape вызывает отмену. Подписи меняются через `confirmLabel` и `cancelLabel`, опасное действие выделяется через `destructive`.
+
 ## Публичный интерфейс поиска
 
 После подключения слоя импортируйте контроллер, функции маршрутизации и типы из `#seq-ui/composables/search`. Готовый макет доступен как `MessagesLayout` из `#seq-ui/components/layout/messages`. Для своей страницы достаточно создать один контроллер в `setup` и передать его макету.
