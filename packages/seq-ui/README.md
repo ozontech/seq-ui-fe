@@ -10,7 +10,7 @@ Standalone-сборка (`apps/standalone`) использует то же яд�
 export default defineNuxtConfig({
   extends: ['@ozontech/seq-ui'],
   seqUi: {
-    basePath: '/seq',                 // страницы: /seq и /seq/logs/:id
+    basePath: '/seq',                 // префикс всех страниц слоя
     layout: 'default',                // layout хоста
     apiUrl: 'https://seq-ui.example', // или runtimeConfig.public.seqUi.apiUrl, или адаптер config
     ui: '~/seq-ui/kit',               // свой UI-кит (необязательно)

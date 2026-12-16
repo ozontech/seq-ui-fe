@@ -2,11 +2,12 @@ import { MoonIcon, SunMedium } from 'lucide-vue-next'
 import { defineComponent } from "vue"
 import { useDark, useToggle } from "@vueuse/core"
 import { Button } from '#seq-ui-kit'
-import { RouterLink } from 'vue-router'
+import { provideLayoutHeader, SeqUiHeader } from '#seq-ui/components/layout/header'
 
 export const DefaultLayout = defineComponent({
   name: 'DefaultLayout',
   setup(_props, { slots }) {
+    provideLayoutHeader()
     const dark = useDark()
     const toggleTheme = useToggle(dark)
 
@@ -22,15 +23,14 @@ export const DefaultLayout = defineComponent({
 
     return () => (
       <div>
-        <div class="flex justify-between items-center border-1 p-[4px] pl-[12px]">
-          {renderLogo()}
-          <Button
-            variant={'ghost'}
-            size={'icon'}
-            whenClick={() => toggleTheme()}
-            >{ dark.value ? <SunMedium/> : <MoonIcon/> }
-          </Button>
-        </div>
+        <SeqUiHeader v-slots={{
+          logo: renderLogo,
+          actions: () => (
+            <Button variant="ghost" size="icon" aria-label="Toggle theme" whenClick={() => toggleTheme()}>
+              {dark.value ? <SunMedium /> : <MoonIcon />}
+            </Button>
+          ),
+        }} />
         <div class="w-full flex flex-col gap-[20px] p-[20px]">
           { slots.default?.() }
         </div>

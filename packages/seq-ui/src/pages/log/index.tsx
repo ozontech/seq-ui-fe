@@ -3,6 +3,7 @@ import { defineComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { useSeqUi } from '#seq-ui/adapters'
+import { PageHeader } from '#seq-ui/components/layout/header'
 import { useLogById } from '#seq-ui/composables/use-log-by-id'
 import { useProfileStore } from '#seq-ui/stores/profile'
 import { useTokensStore } from '#seq-ui/stores/tokens'
@@ -56,6 +57,11 @@ export default defineComponent({
       }
     }
 
-    return () => <div class="seq-ui">{renderContent()}</div>
+    return () => (
+      <div class="seq-ui flex min-w-0 flex-col gap-5">
+        <PageHeader />
+        {renderContent()}
+      </div>
+    )
   },
 })

@@ -4,7 +4,8 @@ import { ChevronDown, ChevronUp } from "lucide-vue-next";
 import { type ColumnDef, type SortingState, type Table } from "@tanstack/vue-table";
 import type { EditToQueryOptions, Log } from '#seq-ui/composables/search'
 import { prop } from "#seq-ui/lib/prop-types";
-import { format } from "date-fns-tz";
+import { formatLogTime } from '#seq-ui/helpers/timezones'
+import { useTimezoneStore } from '#seq-ui/stores/timezone'
 
 import { useDataGrid, useDataGridColumnSettings } from "../data-grid";
 import type { SortDirection } from "#seq-ui/types/shared";
@@ -30,7 +31,7 @@ export const logTableProps = {
 export type LogTableProps = ExtractPublicPropTypes<typeof logTableProps>
 
 const FIXED_WIDTH = {
-  TIME: 200,
+  TIME: 250,
   ACTIONS: 36,
   OFFSET: 200,
 }
@@ -39,6 +40,7 @@ export const LogTable = defineComponent({
   name: 'LogTable',
   props: logTableProps,
   setup(props) {
+    const zone = useTimezoneStore()
     const wrapperRef = ref<HTMLDivElement>()
     const messageWidth = ref(300)
     const DataGrid = useDataGrid<Log>()
@@ -84,7 +86,7 @@ export const LogTable = defineComponent({
           }
 
           const timestamp = row.getValue<string>(column.id)
-          const [date, time] = format(new Date(timestamp), 'yyyy-MM-dd HH:mm:ss.SSS').split(' ')
+          const [date, time] = formatLogTime(timestamp, zone.timezone.name).split(' ')
 
           return (
             <div class="text-left">

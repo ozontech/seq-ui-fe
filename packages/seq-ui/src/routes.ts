@@ -3,6 +3,10 @@ import type { Router, RouteLocationRaw, RouteRecordRaw } from 'vue-router'
 export const SEQ_UI_ROUTES = {
 	search: 'seq-ui-search',
 	log: 'seq-ui-log',
+	errorGroups: 'seq-ui-error-groups-index',
+	errorGroupsTop: 'seq-ui-error-groups-top',
+	errorGroupsDiff: 'seq-ui-error-groups-diff',
+	errorGroup: 'seq-ui-error-groups-details',
 } as const
 
 let router: Router | null = null
