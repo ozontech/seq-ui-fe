@@ -981,6 +981,28 @@ test.describe('log search', () => {
     expect(limits).toBe(1)
   })
 
+  test('aggregation rows filter by the bucket field without applying the draft', async ({ page }) => {
+    const searches = trackSearches(page)
+    const calls: Request[] = []
+    await page.route('**/seqapi/v1/aggregation', route => {
+      calls.push(route.request())
+      return route.fulfill({ json: { aggregations: [buckets('api'), buckets('critical')] } })
+    })
+    const grouped = ag('duration', { fn: 'avg', groupBy: 'level' })
+    await page.goto(`/seq?q=logs&ag=${ag('service')}&ag=${grouped}#keep`)
+    await expect(page.getByText('critical', { exact: true })).toBeVisible()
+    const url = page.url()
+    const editor = page.locator('.cm-content')
+    await page.getByRole('button', { name: 'Add service to query' }).click()
+    await expect(editor).toHaveText('logs AND service:"api"')
+    await page.getByRole('button', { name: 'Exclude level from query' }).press('Enter')
+    await expect(editor).toHaveText('logs AND service:"api" AND NOT level:"critical"')
+    await expect(page).toHaveURL(url)
+    await expect(page.getByText(result('logs'))).toBeVisible()
+    expect(searches).toHaveLength(1)
+    expect(calls).toHaveLength(1)
+  })
+
   test('fullscreen histogram returns the existing plot to the page on close', async ({ page }) => {
     const searches = trackSearches(page)
     await page.route('**/seqapi/v1/search', route => {

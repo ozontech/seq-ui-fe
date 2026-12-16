@@ -1,4 +1,6 @@
-import { defineComponent, computed } from 'vue'
+import { defineComponent, computed, ref, watch } from 'vue'
+import { Button } from '#seq-ui-kit'
+import { pieSegments } from './data'
 import { prop } from '#seq-ui/lib/prop-types'
 import { Pie } from 'vue-chartjs'
 import { Chart as ChartJS, Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale, ArcElement } from 'chart.js'
@@ -20,9 +22,6 @@ import { LEVELS } from '#seq-ui/constants/levels'
 import { getDecimalPercent } from '#seq-ui/helpers/percents'
 import { formatNumber } from '#seq-ui/helpers/format-number'
 
-
-const MIN_PERCENT = 1
-
 ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale, ArcElement)
 
 export const AggregationPieChart = defineComponent({
@@ -33,18 +32,32 @@ export const AggregationPieChart = defineComponent({
 			result: number
 			quantiles?: number[]
 		}[] | null)>().optional(),
-		radius: prop<number>().optional(100),
+		radius: prop<number>().optional(),
 		total: prop<number>().optional(0),
 	},
 
 	setup(props) {
-		const total = computed(() => props.total || props.data?.reduce((acc, item) => {
-			return acc + item.result
-		}, 0))
+		const expanded = ref(false)
+		const segments = computed(() => {
+			const rows = props.data ?? []
+			return pieSegments(rows, props.total || rows.reduce((sum, item) => sum + item.result, 0))
+		})
+		watch(segments, () => { expanded.value = false })
+		const visible = computed(() => expanded.value ? segments.value.details : segments.value.main)
+		const total = computed(() => expanded.value ? segments.value.combined.result :
+			props.total || visible.value.reduce((sum, item) => sum + item.result, 0))
+		const canExpand = (index?: number) => index != null && visible.value[index] === segments.value.combined
 		const options: ChartOptions<'pie'> = {
 			responsive: true,
+			onClick: (_, hits) => {
+				if (canExpand(hits[0]?.index)) expanded.value = true
+			},
+			onHover: (_, hits, chart) => {
+				chart.canvas.style.cursor = canExpand(hits[0]?.index) ? 'pointer' : ''
+			},
+			maintainAspectRatio: false,
 			borderColor: 'transparent',
-			radius: props.radius,
+			radius: props.radius ?? '90%',
 			plugins: {
 				legend: {
 					display: false,
@@ -71,39 +84,8 @@ export const AggregationPieChart = defineComponent({
 			},
 		}
 
-		const preparedData = computed(() => {
-			const reduced = (props.data || []).reduce((acc, item) => {
-				const percent = getDecimalPercent(item.result, total.value) || 0
-				if (percent > MIN_PERCENT) {
-					acc.data.push(item.result)
-					acc.labels.push(item.name)
-				} else {
-					acc.others += item.result
-				}
-
-				return acc
-			}, {
-				data: [] as number[],
-				value: [] as number[],
-				labels: [] as string[],
-				others: 0,
-				othersValue: 0,
-			})
-
-			const result = {
-				data: reduced?.data,
-				labels: reduced?.labels,
-			}
-
-			if (reduced.others > 0) {
-				result.data.push(reduced.others)
-				result.labels.push('other')
-			}
-
-			return result
-		})
-
-		const colors: string[] = preparedData.value.labels.map((name, index) => {
+		const colors = computed(() => visible.value.map(({ name }, index) => {
+			if (canExpand(index)) return PIE_CHART_COLOR_OTHER
 			switch (name) {
 				case '0':
 				case '1':
@@ -120,43 +102,45 @@ export const AggregationPieChart = defineComponent({
 					return PIE_CHART_COLOR_DEBUG
 				case '_not_exists':
 					return PIE_CHART_COLOR_NEUTRAL
-				case 'other':
-					return PIE_CHART_COLOR_OTHER
 				default:
 					return RANDOM_OZI_COLORS[index % RANDOM_OZI_COLORS.length]
 			}
+		}))
+
+		const renderLegend = () => visible.value.map((item, index) => {
+			const label = (
+				<span class={styles.legendItem}>
+					<span class={styles.legendItemColor} style={{ backgroundColor: colors.value[index] }} />
+					<span class={styles.legendItemText}>{item.name}</span>
+					<span class="tabular-nums text-muted-foreground">{formatNumber(item.result)}</span>
+				</span>
+			)
+			return canExpand(index)
+				? <Button key="expand" size="sm" variant="outline" aria-label="Show other segments"
+					whenClick={() => { expanded.value = true }}>{label}</Button>
+				: <div key={index}>{label}</div>
 		})
 
-		const renderLegend = () => {
-			return preparedData.value.labels.map((item, index) => (
-				<div class={styles.legendItem} key={item}>
-					<div class={styles.legendItemColor} style={`background-color: ${colors[index]}`}></div>
-					<div class={styles.legendItemText}>{item}</div>
-				</div>
-			))
-
-		}
-
 		const chartData = computed(() => ({
-			labels: preparedData.value.labels,
+			labels: visible.value.map(item => item.name),
 			datasets: [{
-				data: preparedData.value.data.map((item) => Number(item.toFixed(2))),
-				backgroundColor: colors,
+				data: visible.value.map(item => item.result),
+				backgroundColor: colors.value,
 				hoverOffset: 4,
 			}],
-			maintainAspectRatio: true,
 		}))
 
 		return () => (
-			<div
-				class={styles.container}
-				style={{ '--pie-radius': `${props.radius}px` }}
-			>
-				<Pie
-					options={options}
-					data={chartData.value}
-				/>
+			<div class={styles.container}>
+				<div class={styles.pieCanvas}>
+					<Pie options={options} data={chartData.value} />
+				</div>
 				<div class={styles.legend}>
+					{expanded.value && (
+						<Button size="sm" variant="outline" whenClick={() => { expanded.value = false }}>
+							Back to all segments
+						</Button>
+					)}
 					{renderLegend()}
 				</div>
 			</div>

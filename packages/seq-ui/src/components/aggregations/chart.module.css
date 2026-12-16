@@ -1,12 +1,17 @@
 .container {
 	display: grid;
-	grid-template-columns: 240px 1fr;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	grid-template-rows: minmax(0, 1fr);
+	gap: 12px;
+	height: 100%;
+	width: 100%;
 	align-items: center;
-	justify-content: center;
-	max-height: 240px;
-  margin: auto;
+}
 
-	background-color: transparent;
+.pieCanvas {
+	position: relative;
+	height: 100%;
+	width: 100%;
 }
 
 .legend {
@@ -16,8 +21,8 @@
 	align-items: start;
 	justify-self: start;
 	width: 100%;
-	max-height: 240px;
-	overflow-y: auto;
+	max-height: 100%;
+	overflow: auto;
 }
 
 .legendItem {
@@ -37,17 +42,6 @@
 
 .legendItemText {
 	white-space: nowrap;
-}
-
-.container {
-	display: grid;
-	grid-template-columns: calc(2 * (var(--pie-radius) + 20px)) 1fr;
-	align-items: center;
-	justify-content: center;
-	width: 100%;
-	max-height: calc(2 * (var(--pie-radius) + 20px));
-
-	background-color: transparent;
 }
 
 .tooltip {
@@ -95,20 +89,19 @@
 	color: #001122A8;
 }
 
-.linearChart {
-  flex: 1;
-}
-
 .linearChartWrap {
   position: relative;
   width: 100%;
-  display: flex;
-  flex-direction: column;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 60% minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  min-height: 0;
+  min-height: 190px;
 }
 
 .linearLegend {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -120,6 +113,13 @@
 	overflow: auto;
 }
 
+/* The four pinned statistics would otherwise cover the series names. */
+@container (max-width: 640px) {
+  .linearLegendTable :is(th, td) {
+    right: auto !important;
+  }
+}
+
 .linearLegend th {
 	padding: 4px 8px;
 }
@@ -129,7 +129,7 @@
 }
 
 .linearLegend tr:hover td {
-	background-color: #F6F7F9;
+	background-color: var(--seq-muted);
 }
 
 .legendCheckbox {
@@ -145,7 +145,7 @@
 }
 
 .copyButton {
-	color: #05162863;
+	color: var(--seq-muted-foreground);
   cursor: pointer;
 }
 

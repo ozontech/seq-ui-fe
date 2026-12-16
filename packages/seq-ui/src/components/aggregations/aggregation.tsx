@@ -1,37 +1,47 @@
-import { ref, computed, defineComponent } from 'vue'
+import { RequestError } from '#seq-ui/components/request-error'
+import { ref, computed, defineComponent, watch } from 'vue'
 import type { ExtractPublicPropTypes } from 'vue'
 import { prop } from '#seq-ui/lib/prop-types'
-import { Button, Skeleton } from '#seq-ui-kit'
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton } from '#seq-ui-kit'
 
 import styles from './aggregation.module.css'
 import { AggregationTable } from './table'
+import { aggregationDownload, SERIES_LIMIT } from './data'
+import { widgetLabel } from '#seq-ui/helpers/widget-series'
 
 import { Widget } from '#seq-ui/components/widget'
+import { widgetSize } from '#seq-ui/components/widget/size'
 import type { AggregationData, AggregationTSData } from '#seq-ui/normalizers/aggregations'
 import type { EditToQueryOptions, Option } from '#seq-ui/types/input'
 import { SeqapiV1AggregationFuncDto } from '#seq-ui/api/generated/seq-ui-server'
-import type { Aggregation, SaveAggregationBody } from '#seq-ui/types/aggregations'
+import type { Aggregation, AggregationMetric, SaveAggregationBody } from '#seq-ui/types/aggregations'
 import { Messages } from '#seq-ui/components/shared/messages'
 import { formatNumber } from '#seq-ui/helpers/format-number'
 import { Loader, Info } from 'lucide-vue-next'
 import { AggregationPieChart } from '#seq-ui/components/aggregations/pie-chart'
 import { isTimeseriesAggregation } from '#seq-ui/helpers/aggregations'
 import { AggregationLinearChart } from '#seq-ui/components/aggregations/linear-chart'
-import type { LinearChartType } from '#seq-ui/constants/aggregation'
+import { LINEAR_CHART_TYPE_OPTIONS, type LinearChartType } from '#seq-ui/constants/aggregation'
 import type { Duration } from '#seq-ui/types/duration'
-
-const DATA_LIMIT = 1000
 
 export const aggregationItemProps = {
   widgetId: prop<string>().optional(),
+  widgetName: prop<string>().optional(),
+  secondary: prop<AggregationMetric>().optional(),
+  width: prop<number>().optional(),
+  height: prop<number>().optional(),
+  gridColumns: prop<number>().optional(12),
   data: prop<AggregationData | AggregationTSData | null>().optional(),
   intervalParams: prop<{ from: Duration; to: Duration }>().optional(),
+  savedIntervals: prop<readonly string[]>().optional(),
   total: prop<number>().optional(),
   firstSearch: prop<boolean>().optional(),
   error: prop<string | null>().optional(),
+  warning: prop<string>().optional(),
   field: prop<string>().optional(''),
   fn: prop<SeqapiV1AggregationFuncDto>().optional(SeqapiV1AggregationFuncDto.AfCount),
   groupBy: prop<string>().optional(''),
+  bucketRate: prop<string>().optional(),
   quantiles: prop<number[]>().optional([]),
   index: prop<number>().required(),
   options: prop<Option[]>().required(),
@@ -41,6 +51,7 @@ export const aggregationItemProps = {
   to: prop<Aggregation['to']>().optional({}),
   updatedAt: prop<Date>().optional(),
   showType: prop<Aggregation['showType']>().optional('table'),
+  fullscreenable: prop<boolean>().optional(false),
   whenRefresh: prop<() => void>().optional(),
   whenMoveUp: prop<() => void>().optional(),
   whenMoveDown: prop<() => void>().optional(),
@@ -60,23 +71,17 @@ export const AggregationItem = defineComponent({
   setup(props) {
     const chartType = ref<LinearChartType>('default')
 
-		const isLimited = ref(true)
-
-    const name = computed(() => {
-      return `${props.fn} (${props.field || props.groupBy})`
+    const showAll = ref(false)
+    watch(() => props.data, () => { showAll.value = false })
+    const name = computed(() => props.widgetName || widgetLabel(props))
+    const download = computed(() => !props.error && props.data?.length
+      ? aggregationDownload(name.value, props.data, props)
+      : undefined)
+    const isLoading = computed(() => !props.firstSearch && props.data === undefined && !props.error)
+    const series = computed(() => {
+      if (!isTimeseriesAggregation(props.data)) return
+      return showAll.value ? props.data : props.data.slice(0, SERIES_LIMIT)
     })
-
-    const isLoading = computed(() => {
-      return !props.firstSearch && props.data === undefined && !props.error
-    })
-
-		const limitedData = computed(() => {
-			if (isLimited.value && props.showType === 'linear-chart') {
-				return props.data?.slice(0, DATA_LIMIT)
-			}
-
-			return props.data
-		})
 
     const renderCount = () => (
       <span class={styles.total}>
@@ -85,60 +90,19 @@ export const AggregationItem = defineComponent({
     )
 
 
-		const renderLimit = () => {
-			const visible = isLimited.value && props.data && props.data.length > DATA_LIMIT
-
-			if (props.showType !== 'linear-chart' || !visible) {
-				return
-			}
-
-      return (
-        <div class="self-center">
-          <Info size={16}/>
-        </div>
-      )
-			// return (
-			// 	<Tooltip
-			// 		class={styles.warningTooltip}
-			// 		hasPaddingTop
-			// 		options={{
-			// 			placement: 'top-start',
-			// 			interactive: true,
-			// 		}}
-			// 		size={400}
-			// 		content={(
-			// 			<>
-			// 				<TextView variant={'paragraph-medium'}>
-			// 					Выведено <strong>{ DATA_LIMIT }</strong>/{ props.data.length } серий
-			// 					по соображениям производительности. Пожалуйста, сузьте запрос,
-			// 					чтобы он возвращал меньше серий.
-			// 				</TextView>
-			// 				<Button
-			// 					size={'sm'}
-			// 					variant={'secondary'}
-			// 					whenClick={() => isLimited.value = false}
-			// 				>Показать все
-			// 				</Button>
-			// 			</>
-			// 		)}
-			// 		target={<Icon class={styles.warningIcon} source={ic_m_exclamation_filled} />}
-			// 	/>
-			// )
-		}
-
     const renderTitle = () => {
       return (
         <div class={styles.flexContainer}>
           <span class={styles.name}>{name.value}</span>
           { renderCount() }
-          { renderLimit() }
         </div>
       )
     }
 
-    const renderError = () => (
-      <div role="alert" class="flex items-center gap-3">
-        {props.error}
+    const renderWarning = (message: string) => (
+      <div role="status" class="flex shrink-0 items-center gap-3 py-1 text-sm">
+        <Info size={16} class="shrink-0" aria-hidden="true"/>
+        <span class="min-w-0 break-words">{message}</span>
         {props.whenRefresh && <Button variant="secondary" whenClick={props.whenRefresh}>Retry</Button>}
       </div>
     )
@@ -160,7 +124,7 @@ export const AggregationItem = defineComponent({
     }
 
     const renderTable = () => {
-      if (isTimeseriesAggregation(limitedData.value)) {
+      if (isTimeseriesAggregation(props.data)) {
         return 'Invalid data'
       }
 
@@ -168,7 +132,7 @@ export const AggregationItem = defineComponent({
         <AggregationTable
           isLoading={isLoading.value}
           total={props.total}
-          data={limitedData.value}
+          data={props.data}
           fn={props.fn}
           field={props.field}
           groupBy={props.groupBy}
@@ -182,30 +146,52 @@ export const AggregationItem = defineComponent({
     }
 
     const renderLinearChart = () => {
-      if (!isTimeseriesAggregation(limitedData.value)) {
-        return 'Invalid data'
-      }
-
+      if (!series.value) return 'Invalid data'
+      const count = props.data?.length ?? 0
       return (
-        <AggregationLinearChart
-					from={props.intervalParams?.from ?? props.from}
-					to={props.intervalParams?.to ?? props.to}
-					type={chartType.value}
-					field={props.groupBy || props.field}
-					data={limitedData.value}
-					whenZoom={props.whenIntervalChange}
-				/>
+        <>
+          <div class="flex shrink-0 flex-wrap items-center gap-2 pb-2 text-sm">
+            <Select value={chartType.value} whenValueChange={value => {
+              const option = LINEAR_CHART_TYPE_OPTIONS.find(item => item.id === value)
+              if (option) chartType.value = option.id
+            }}>
+              <SelectTrigger aria-label="Chart mode"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {LINEAR_CHART_TYPE_OPTIONS.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {count > SERIES_LIMIT && (
+              <>
+                <span role="status">Showing {series.value.length} of {count} series</span>
+                <Button size="sm" variant="outline" whenClick={() => { showAll.value = !showAll.value }}>
+                  {showAll.value ? 'Show first ' + SERIES_LIMIT : 'Show all series'}
+                </Button>
+              </>
+            )}
+          </div>
+          <AggregationLinearChart
+            from={props.intervalParams?.from ?? props.from}
+            to={props.intervalParams?.to ?? props.to}
+            type={chartType.value}
+            field={props.groupBy || props.field}
+            primary={props}
+            secondary={props.secondary}
+            savedIntervals={props.savedIntervals}
+            data={series.value}
+            whenZoom={props.whenIntervalChange}
+          />
+        </>
       )
     }
 
     const renderChart = () => {
-      if (isTimeseriesAggregation(limitedData.value)) {
+      if (isTimeseriesAggregation(props.data)) {
         return 'Invalid data'
       }
 
       return (
         <AggregationPieChart
-          data={limitedData.value}
+          data={props.data}
           total={props.total}
         />
       )
@@ -217,7 +203,11 @@ export const AggregationItem = defineComponent({
       }
 
       if (props.error) {
-        return renderError()
+        return (
+          <RequestError message={props.error}>
+            {props.whenRefresh && <Button variant="secondary" whenClick={props.whenRefresh}>Retry</Button>}
+          </RequestError>
+        )
       }
 
       if (props.data?.length === 0) {
@@ -238,7 +228,14 @@ export const AggregationItem = defineComponent({
     return () => props.field || props.groupBy ? (
       <Widget
         data-widget-id={props.widgetId}
+        fullscreenable={props.fullscreenable || !!props.whenRefresh}
+        resize={props.whenUpdate && {
+          size: widgetSize(props, props.showType === 'linear-chart'),
+          columns: props.gridColumns,
+          save: size => props.whenUpdate?.({ index: props.index, field: props.field, fn: props.fn, ...size }),
+        }}
         renderTitle={renderTitle}
+        download={download.value}
         whenEdit={props.whenEdit}
         whenRefresh={props.whenRefresh}
         whenMoveUp={props.whenMoveUp}
@@ -246,6 +243,7 @@ export const AggregationItem = defineComponent({
         whenDelete={props.whenDelete}
       >
         <div class={styles[props.showType === 'chart' ? 'pie-chart' : props.showType]}>
+          {props.warning && !props.error && renderWarning(props.warning)}
           { renderContent() }
         </div>
       </Widget>

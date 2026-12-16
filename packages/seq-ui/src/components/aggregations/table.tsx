@@ -5,6 +5,7 @@ import { useVirtualizer } from '@tanstack/vue-virtual'
 import type { VirtualItem } from '@tanstack/vue-virtual'
 
 import { Messages } from '../shared/messages'
+import { QueryValueActions } from '../log-field/query-value-actions'
 
 import styles from './aggregation.module.css'
 import tableStyles from './table.module.css'
@@ -59,16 +60,19 @@ export const AggregationTable = defineComponent({
 
 		const parentRef = ref<HTMLDivElement | null>(null)
 
-		const rowVirtualizer = useVirtualizer({
+		const rowVirtualizer = useVirtualizer(computed(() => ({
 			count: props.data?.length || 0,
 			getScrollElement: () => parentRef.value,
 			estimateSize: () => 32,
 			overscan: 3,
-		})
+		})))
 
 		const validQuantiles = computed(() => props.quantiles.filter(Boolean))
 		const hasValidQuantiles = computed(() => validQuantiles.value.length > 0)
 		const renderFnColumTitle = computed(() => `${props.fn}(${props.field})`)
+		// In grouped metrics the bucket key is the group, not the measured field.
+		const bucketField = computed(() => props.groupBy ||
+			(props.fn === SeqapiV1AggregationFuncDto.AfCount ? props.field : ''))
 
 		const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems())
 		const totalSize = computed(() => rowVirtualizer.value.getTotalSize())
@@ -113,7 +117,7 @@ export const AggregationTable = defineComponent({
 					'--quantiles': props.quantiles.length,
 				}}
 			>
-				<span class={rowStyles.textCell}>{props.groupBy || 'GroupBy'}</span>
+				<span class={rowStyles.textCell}>{bucketField.value || 'Group by'}</span>
 
 				{hasValidQuantiles.value && (
 					<>
@@ -237,9 +241,12 @@ export const AggregationTable = defineComponent({
 						backgroundSize: background,
 					}}
 				>
-					<span class={tableStyles.textCell}>
-						{ name }
-					</span>
+					<div class={rowStyles.bucket}>
+						<span class={tableStyles.textCell}>{name}</span>
+						{bucketField.value && props.whenEditQuery && (
+							<QueryValueActions field={bucketField.value} value={name} whenEditQuery={props.whenEditQuery} />
+						)}
+					</div>
 					{quantiles?.map((value, idx) => (
 						<span class={[tableStyles.quantile, tableStyles.alignRight]} key={idx}>
 							{value}

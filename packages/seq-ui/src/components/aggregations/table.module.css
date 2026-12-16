@@ -28,7 +28,7 @@
 }
 
 .percentCell {
-	color: #0011218C;
+	color: var(--seq-muted-foreground);
 }
 
 .table {
@@ -40,7 +40,7 @@
 	overflow-y: auto;
 	scrollbar-width: thin;
 
-	color: #001122A8;
+	color: var(--seq-muted-foreground);
 }
 
 .fullScreen {
@@ -54,7 +54,7 @@
 	margin: unset;
 	padding: unset;
 
-	color: #02080FF2;
+	color: var(--seq-foreground);
 
 	list-style: none;
 }

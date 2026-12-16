@@ -3,8 +3,8 @@
 	gap: 10px;
 	padding: 8px 4px 7px 8px;
 
-	background-color: var(--background-color, #F6F7F9);
-	border-bottom: 1px solid #0F2D4B26;
+	background-color: var(--seq-card);
+	border-bottom: 1px solid var(--seq-border);
 }
 
 .validQuantiles {
@@ -23,36 +23,19 @@
 
   padding: 8px 8px 10px;
 
-	color: #001122A8;
-
-	background-color: var(--background-color, #6183A21A);
-	border-top: 1px solid #0F2D4B26;
-	border-bottom: 1px solid #0F2D4B26;
+	color: var(--seq-muted-foreground);
+	background-color: var(--seq-muted);
+	border-top: 1px solid var(--seq-border);
 }
 
 .textCell {
 	word-wrap: break-word;
 }
 
-.menu {
-	width: 16px;
-	min-width: 16px;
-	height: 16px;
-}
-
-.menu button {
-	width: 16px;
-	min-width: 16px;
-	height: 16px;
-
-	color: #071A2A4F;
-
-	background-color: transparent;
-	opacity: 0;
-
-	transition: opacity 0.2s ease;
-}
-
-.tableRow:hover .menu button {
-	opacity: 1;
+.bucket {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
 }

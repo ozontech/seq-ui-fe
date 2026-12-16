@@ -76,3 +76,25 @@ test('the retention preset uses server seconds and is absent on older servers', 
   await page.getByRole('button', { name: 'Last 5 minutes', expanded: false }).click()
   await expect(page.getByRole('button', { name: 'All available logs' })).toHaveCount(0)
 })
+
+test('count rate is validated and changing only the rate reloads the chart and updates ag', async ({ page }) => {
+  const calls: Request[] = []
+  page.on('request', request => { if (request.url().endsWith('/aggregation_ts')) calls.push(request) })
+  const config = { field: 'service', fn: 'count', showType: 'linear-chart', bucketRate: '10s' }
+  await page.goto('/seq?q=live&from=30&ag=' + encodeURIComponent(JSON.stringify(config)))
+  await expect.poll(() => calls.length).toBe(1)
+  expect(calls[0].postDataJSON().aggregations[0]).toMatchObject({ interval: '1000ms', target_bucket_rate: '10s' })
+  await page.getByRole('button', { name: 'Widget actions' }).click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  const dialog = page.getByRole('dialog')
+  const rate = dialog.getByPlaceholder('Automatic')
+  await expect(rate).toHaveValue('10s')
+  await rate.fill('0s')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(rate).toHaveAttribute('aria-invalid', 'true')
+  await rate.fill('2m')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => calls.length).toBe(2)
+  expect(calls[1].postDataJSON().aggregations[0].target_bucket_rate).toBe('2m')
+  await expect.poll(() => JSON.parse(new URL(page.url()).searchParams.get('ag')!).bucketRate).toBe('2m')
+})
