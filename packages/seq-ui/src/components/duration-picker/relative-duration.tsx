@@ -117,7 +117,7 @@ export const RelativeDuration = defineComponent({
         <>
           <span class="text-base font-medium mt-[8px]">Custom preset</span>
           <span class="text-muted-foreground">{customLastLabel.value}</span>
-          <div class="grid grid-cols-[180px_1fr] gap-[8px]">
+          <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-[8px] sm:grid-cols-[180px_1fr]">
             <NumberField
               value={props.from[durationKey] as number}
               whenChange={whenAmountChange}

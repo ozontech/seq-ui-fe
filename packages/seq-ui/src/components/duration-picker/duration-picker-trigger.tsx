@@ -16,13 +16,14 @@ export const DurationPickerTrigger = defineComponent({
   name: 'DurationPickerTrigger',
   props,
   setup(props) {
-    const renderAbsolute = (_date: Date) => {
-      const [date, time] = formatInTimeZone(_date, props.timezone.name, 'dd.MM.yyyy HH:mm:ss').split(' ')
+    const renderAbsolute = (value: Date) => {
+      const [date, time] = formatInTimeZone(value, props.timezone.name, 'dd.MM.yyyy HH:mm:ss').split(' ')
+      const instant = value.toISOString()
       return (
-        <>
+        <time datetime={instant} title={instant} class="max-sm:block">
           <span class="text-base">{date}</span>{' '}
           <span class="text-base text-muted-foreground">{time}</span>
-        </>
+        </time>
       )
     }
 
@@ -51,7 +52,7 @@ export const DurationPickerTrigger = defineComponent({
         {durationNotEmpty(props.from) && renderDate(props.from, durationNotEmpty(props.to))}
         {durationNotEmpty(props.to) && (
           <>
-            <span class="text-base text-muted-foreground"> - </span>
+            <span class={['text-base text-muted-foreground', props.from.date && 'max-sm:sr-only']}> - </span>
             {renderDate(props.to, true)}
           </>
         )}
@@ -59,7 +60,7 @@ export const DurationPickerTrigger = defineComponent({
     )
 
     return () => (
-      <Button class="rounded-none" variant="outline">
+      <Button class="h-auto min-h-9 min-w-0 shrink rounded-none py-1 whitespace-normal max-sm:px-2" variant="outline">
         {renderInterval}
       </Button>
     )

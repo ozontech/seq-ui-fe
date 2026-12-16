@@ -4,7 +4,8 @@ import type { Timezone } from "#seq-ui/types/timezone";
 import { Button } from "#seq-ui-kit";
 import { computed, defineComponent, ref } from "vue";
 import { RelativeDuration } from "./relative-duration";
-import { getUnitFromDuration } from "#seq-ui/helpers/duration";
+import { useConfigStore } from '#seq-ui/stores/config'
+import { durationToSeconds, getUnitFromDuration, secondsToSingleUnitDuration } from '#seq-ui/helpers/duration'
 import { AbsolutePicker } from "./absolute-duration";
 
 const props = {
@@ -19,6 +20,7 @@ export const DurationPickerContent = defineComponent({
   name: 'DurationPickerContent',
   props,
   setup(props) {
+    const config = useConfigStore()
     const from = ref(props.from)
     const to = ref(props.to)
     const unit = computed(() => getUnitFromDuration(from.value, 'first'))
@@ -26,15 +28,19 @@ export const DurationPickerContent = defineComponent({
 
     const invalid = computed(() => {
       const partialAbsolute = !!from.value.date && !to.value.date || !from.value.date && !!to.value.date
-      const invalidAbsolute = from.value.date && to.value.date && from.value.date > to.value.date
-      const sameAbsolute = from.value.date && to.value.date && from.value.date === to.value.date
-
-      return partialAbsolute || invalidAbsolute || sameAbsolute
+      if (partialAbsolute) return true
+      if (from.value.date && to.value.date) return !(from.value.date < to.value.date)
+      const seconds = durationToSeconds(from.value)
+      return !Number.isSafeInteger(seconds) || seconds <= durationToSeconds(to.value)
     })
 
     const whenRelativeSelect = (value: Duration) => {
       from.value = value
       to.value = {}
+    }
+
+    const selectRetention = () => {
+      if (config.logsLifespan) whenRelativeSelect(secondsToSingleUnitDuration(config.logsLifespan))
     }
 
     const whenAbsoluteChange = (fromDate: Duration, toDate: Duration) => {
@@ -54,7 +60,7 @@ export const DurationPickerContent = defineComponent({
 
     return () => (
       <>
-        <div class="grid grid-cols-[45%_55%]">
+        <div class="grid grid-cols-1 md:grid-cols-[45%_55%]">
           <div class="flex flex-col p-[8px_12px]">
             <AbsolutePicker
               from={from.value}
@@ -63,7 +69,12 @@ export const DurationPickerContent = defineComponent({
               whenChange={whenAbsoluteChange}
             />
           </div>
-          <div class="flex flex-col p-[8px_12px] gap-[12px] border-l border-l-solid border-l-border">
+          <div class="flex flex-col p-[8px_12px] gap-[12px] border-t md:border-t-0 md:border-l border-border">
+            {config.logsLifespan && (
+              <Button variant="outline" whenClick={selectRetention}>
+                All available logs
+              </Button>
+            )}
             <RelativeDuration
               from={from.value}
               amount={amount.value}

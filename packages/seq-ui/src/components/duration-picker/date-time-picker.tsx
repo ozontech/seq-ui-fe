@@ -1,5 +1,6 @@
 import { prop } from "#seq-ui/lib/prop-types";
 import { Button, Calendar, Popover, PopoverContent, PopoverTrigger, TimeField } from "#seq-ui-kit";
+import { parseWallTime } from '#seq-ui/helpers/timezones'
 import { formatInTimeZone } from "date-fns-tz";
 import { CalendarIcon } from "lucide-vue-next";
 import { computed, defineComponent, ref } from "vue";
@@ -17,6 +18,7 @@ export const DateTimePicker = defineComponent({
   props,
   setup(props) {
     const open = ref(false)
+    const invalidTime = ref(false)
 
     const preview = computed(() => {
       if (!props.value) {
@@ -26,25 +28,28 @@ export const DateTimePicker = defineComponent({
       return formatInTimeZone(props.value, props.timezone, 'dd.MM.yyyy')
     })
 
-    const time = computed(() => {
-      return props.value ? `${props.value.getHours()}:${props.value.getMinutes}:${props.value.getSeconds}` : ''
-    })
+    const time = computed(() => props.value ? formatInTimeZone(props.value, props.timezone, 'HH:mm:ss') : '')
 
     const whenOpenChange = (value: boolean) => {
       open.value = value
     }
 
+    function setDateTime(date: Date, clock: string) {
+      const day = formatInTimeZone(date, props.timezone, 'yyyy-MM-dd')
+      const next = parseWallTime(day + 'T' + clock, props.timezone)
+      invalidTime.value = !next
+      props.whenChange(next)
+    }
+
     const whenDateChange = (value?: Date | Date[]) => {
-      props.whenChange(Array.isArray(value) ? value[0] : value)
+      const date = Array.isArray(value) ? value[0] : value
+      if (date) setDateTime(date, time.value || '00:00:00')
+      else props.whenChange(undefined)
       whenOpenChange(false)
     }
 
     const whenTimeChange = (value: string) => {
-      const date = props.value ?? new Date()
-      const [h, m, s] = (value || '0:0:0').split(':').map(Number)
-
-      const newDate = new Date(date.getFullYear(), date.getMonth(), date.getDate(), h, m, s, 0)
-      props.whenChange(newDate)
+      setDateTime(props.value ?? new Date(), value || '00:00:00')
     }
 
     return () => (
@@ -72,6 +77,7 @@ export const DateTimePicker = defineComponent({
             />
           </PopoverContent>
         </Popover>
+        {invalidTime.value && <span role="alert">Invalid time in {props.timezone}.</span>}
         <TimeField
           class={cn(
             'text-foreground hover:text-foreground',

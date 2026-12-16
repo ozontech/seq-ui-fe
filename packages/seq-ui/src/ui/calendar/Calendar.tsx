@@ -19,7 +19,7 @@ import { CalendarGridRow } from "./CalendarGridRow";
 import { CalendarHeadCell } from "./CalendarHeadCell";
 import { CalendarGridBody } from "./CalendarGridBody";
 import { parseDate } from "@internationalized/date"
-import { format } from "date-fns-tz";
+import { formatInTimeZone } from "date-fns-tz";
 
 type CalendarValue = Date | Date[] | undefined
 
@@ -74,10 +74,10 @@ export const Calendar = defineComponent({
   setup(props) {
     const modelValue = computed(() => {
       if (Array.isArray(props.value)) {
-        return props.value.map(item => parseDate(format(item, DATE_FORMAT)))
+        return props.value.map(item => parseDate(formatInTimeZone(item, props.timezone, DATE_FORMAT)))
       }
 
-      return props.value ? parseDate(format(props.value, DATE_FORMAT)) : undefined
+      return props.value ? parseDate(formatInTimeZone(props.value, props.timezone, DATE_FORMAT)) : undefined
     })
 
     const whenValueChange = (calendarDate?: DateValue) => {

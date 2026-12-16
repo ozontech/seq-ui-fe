@@ -44,9 +44,10 @@ export const DurationPicker = defineComponent({
     }
 
     return () => (
-      <div class="flex gap-[2px]">
+      <div class="flex min-w-0 gap-[2px]">
         <Button
-          class="rounded-l-md rounded-r-none"
+          aria-label="Move interval earlier"
+          class="h-auto rounded-l-md rounded-r-none"
           variant="outline"
           whenClick={whenStepClick('left')}
         >
@@ -54,14 +55,14 @@ export const DurationPicker = defineComponent({
         </Button>
 
         <Popover open={open.value} whenOpenChange={whenOpenChange}>
-          <PopoverTrigger>
+          <PopoverTrigger as-child>
             <DurationPickerTrigger
               from={props.from}
               to={props.to}
               timezone={timezone.value}
             />
           </PopoverTrigger>
-          <PopoverContent class="w-[710px] p-0">
+          <PopoverContent class="w-[710px] max-w-[calc(100vw-1rem)] max-h-[var(--reka-popover-content-available-height,85vh)] overflow-auto p-0">
             <DurationPickerContent
               from={props.from}
               to={props.to}
@@ -73,7 +74,8 @@ export const DurationPicker = defineComponent({
         </Popover>
 
         <Button
-          class="rounded-l-none rounded-r-md"
+          aria-label="Move interval later"
+          class="h-auto rounded-l-none rounded-r-md"
           variant="outline"
           whenClick={whenStepClick('right')}
         >
