@@ -1,7 +1,11 @@
-import { defineComponent } from 'vue'
+import { defineComponent, computed, ref } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { prop } from '#seq-ui/lib/prop-types'
+import { ConfirmDialog } from '#seq-ui-kit'
+import { widgetLabel } from '#seq-ui/helpers/widget-series'
 
 import AggregationWidget from '#seq-ui-slots/AggregationWidget'
+import { gridColumns, GRID_GAP } from '#seq-ui/components/widget/size'
 import styles from './list.module.css'
 
 import type { AggregationsState } from '#seq-ui/composables/aggregations'
@@ -20,6 +24,17 @@ export const AggregationList = defineComponent({
   },
   setup(props) {
     const state = props.state
+    const container = ref<HTMLDivElement>()
+    const { width } = useElementSize(container)
+    const columns = computed(() => gridColumns(width.value))
+    const deleteId = ref<string>()
+    const target = computed(() => state.widgets.value.find(widget => widget.id === deleteId.value))
+
+    function confirmDeletion() {
+      const id = deleteId.value
+      deleteId.value = undefined
+      if (id) state.deleteAggregation(id)
+    }
 
     function actions(id: string, index: number) {
       // A host slot may keep a callback while the list changes.
@@ -37,7 +52,7 @@ export const AggregationList = defineComponent({
         whenRefresh: () => state.refresh(id),
         whenMoveUp: index > 0 ? () => state.move(id, -1) : undefined,
         whenMoveDown: index < state.widgets.value.length - 1 ? () => state.move(id, 1) : undefined,
-        whenDelete: () => state.deleteAggregation(currentIndex()),
+        whenDelete: () => { deleteId.value = id },
       }
     }
 
@@ -48,7 +63,9 @@ export const AggregationList = defineComponent({
           key={id}
           widgetId={id}
           index={index}
+          gridColumns={columns.value}
           error={result?.error ?? null}
+          warning={result?.warning}
           total={result?.total}
           data={result?.data}
           updatedAt={result?.updatedAt}
@@ -68,7 +85,23 @@ export const AggregationList = defineComponent({
     return () => {
       if (props.preview) return state.preview.value && renderWidget(state.preview.value, -1)
       if (!state.widgets.value.length) return null
-      return <div class={styles.container}>{state.widgets.value.map(renderWidget)}</div>
+      const config = target.value?.config
+      return (
+        <>
+          <div ref={container} class={styles.container} style={{ '--columns': columns.value, gap: GRID_GAP + 'px' }}>
+            {state.widgets.value.map(renderWidget)}
+          </div>
+          <ConfirmDialog
+            open={!!config}
+            title="Delete aggregation?"
+            description={config ? 'Remove “' + (config.widgetName || widgetLabel(config)) + '” from this search?' : ''}
+            confirmLabel="Delete aggregation"
+            destructive
+            whenCancel={() => { deleteId.value = undefined }}
+            whenConfirm={confirmDeletion}
+          />
+        </>
+      )
     }
   },
 })

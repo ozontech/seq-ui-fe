@@ -57,3 +57,21 @@ test('separate histogram refresh preserves both partial signals and never report
   assert.equal(total.value, 0)
   assert.ok(!state.value.partial)
 })
+
+test('deletion by local ID follows a moved widget and ignores a vanished target, even for duplicate configs', t => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const { controls } = scope.run(() => useAggregations(shallowRef()))
+  const config = { field: 'service', fn: 'count', widgetId: 'shared', widgetName: 'Traffic' }
+  controls.setAggregations([config, config], false)
+  const [first, second] = controls.widgets.value
+  const confirm = () => controls.deleteAggregation(first.id)
+  controls.move(first.id, 1)
+  assert.deepEqual(controls.widgets.value.map(widget => widget.id), [second.id, first.id])
+  confirm()
+  assert.deepEqual(controls.widgets.value.map(widget => widget.id), [second.id])
+  confirm()
+  assert.deepEqual(controls.widgets.value.map(widget => widget.id), [second.id])
+  controls.deleteAggregation(0)
+  assert.deepEqual(controls.widgets.value, [])
+})

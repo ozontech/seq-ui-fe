@@ -145,8 +145,10 @@ export const useAggregations = (active: ActiveSearch) => {
     entries.value = list
   }
 
-  function deleteAggregation(index: number) {
-    const entry = entries.value[index]
+  // Index-based callers remain supported. A pending confirmation must use the
+  // local entry ID because another widget can take the same position.
+  function deleteAggregation(target: number | string) {
+    const entry = typeof target === 'number' ? entries.value[target] : entries.value.find(item => item.id === target)
     if (!entry) return
     if (entry.id === editingId.value) setAggregationEditIndex(-1)
     remove(entry.id)

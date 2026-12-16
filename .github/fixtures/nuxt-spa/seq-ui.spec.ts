@@ -959,6 +959,11 @@ test.describe('log search', () => {
   async function action(page: Page, field: string, name: string) {
     await widget(page, field).getByRole('button', { name: 'Widget actions' }).click()
     await page.getByRole('menuitem', { name, exact: true }).click()
+    if (name === 'Delete') {
+      const confirmation = page.getByRole('alertdialog', { name: 'Delete aggregation?' })
+      await expect(confirmation).toContainText('count (' + field + ')')
+      await confirmation.getByRole('button', { name: 'Delete aggregation' }).click()
+    }
   }
 
   test('aggregation batches respect a one-widget server limit shared with search', async ({ page }) => {
@@ -999,6 +1004,63 @@ test.describe('log search', () => {
     await expect(editor).toHaveText('logs AND service:"api" AND NOT level:"critical"')
     await expect(page).toHaveURL(url)
     await expect(page.getByText(result('logs'))).toBeVisible()
+    expect(searches).toHaveLength(1)
+    expect(calls).toHaveLength(1)
+  })
+
+  test('resize saves the widget size in the link and reset keeps its data', async ({ page }) => {
+    const searches = trackSearches(page)
+    const calls: Request[] = []
+    await page.route('**/seqapi/v1/aggregation', route => {
+      calls.push(route.request())
+      return route.fulfill({ json: { aggregations: [buckets('api')] } })
+    })
+    await page.goto(`/seq?q=live&ag=${ag('service')}#keep`)
+    const card = widget(page, 'service')
+    const grip = card.getByRole('button', { name: 'Resize widget' })
+    await expect(card).toContainText('api')
+    const initial = configs(page)
+    await grip.press('ArrowDown')
+    await expect.poll(() => configs(page)[0].height).toBe(380)
+    await grip.press('ArrowRight')
+    await expect.poll(() => configs(page)[0].width).toBe(5)
+    expect(new URL(page.url()).hash).toBe('#keep')
+    expect(searches).toHaveLength(1)
+    expect(calls).toHaveLength(1)
+
+    await page.reload()
+    await expect(card).toContainText('api')
+    await expect(card).toHaveCSS('height', '380px')
+    await grip.click()
+    await page.getByRole('button', { name: 'Reset size' }).click()
+    await expect.poll(() => configs(page)).toEqual(initial)
+    await expect(card).toHaveCSS('height', '330px')
+    await expect(card).toContainText('api')
+    expect(searches).toHaveLength(2)
+    expect(calls).toHaveLength(2)
+  })
+
+  test('fullscreen moves the live table and restores focus without loading data again', async ({ page }) => {
+    const searches = trackSearches(page)
+    const calls: Request[] = []
+    await page.route('**/seqapi/v1/aggregation', route => {
+      calls.push(route.request())
+      return route.fulfill({ json: { aggregations: [buckets('api')] } })
+    })
+    await page.goto(`/seq?q=live&ag=${ag('service')}`)
+    const card = widget(page, 'service')
+    await expect(card).toContainText('api')
+    const url = page.url()
+    const enter = card.getByRole('button', { name: 'Enter fullscreen' })
+    await enter.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('api')
+    await dialog.getByRole('button', { name: 'Add service to query' }).click()
+    await page.keyboard.press('Escape')
+    await expect(enter).toBeFocused()
+    await expect(card).toContainText('api')
+    await expect(page.locator('.cm-content')).toHaveText('live AND service:"api"')
+    await expect(page).toHaveURL(url)
     expect(searches).toHaveLength(1)
     expect(calls).toHaveLength(1)
   })
