@@ -52,6 +52,7 @@ export type NormalizedAggregationTSType = {
 	total: number
 	aggregation: {
 		name: string
+		metricIndex?: number
 		result: { timestamp: number;value: number }[]
 	}[]
 }

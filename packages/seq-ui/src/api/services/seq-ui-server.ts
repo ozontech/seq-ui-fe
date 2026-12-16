@@ -1,3 +1,4 @@
+import { countRate } from '#seq-ui/helpers/linear-series'
 import axios from 'axios'
 import { DEFAULT_LIMIT } from '#seq-ui/constants/search'
 import {
@@ -231,7 +232,8 @@ export class SeqUiServerService extends Api {
   }, signal?: AbortSignal): Promise<ResponseType<(NormalizedAggregationType | NormalizedAggregationTSType | null)[]> | null> {
     const body = {
       ...rest,
-      aggregations: aggs.map(({ field, quantiles, fn, groupBy, interval }) => ({
+      aggregations: aggs.map(({ field, quantiles, fn, groupBy, interval, bucketRate }) => ({
+        target_bucket_rate: countRate(fn, timeseries ? 'linear-chart' : undefined, bucketRate),
         field,
         filter: '',
         interval,

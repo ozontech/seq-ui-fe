@@ -14,7 +14,7 @@ export type { FetchMessagesRequest, FetchMessagesNormalizedData, PageRequest } f
 export type { AggregationsState } from '../aggregations'
 export type { HistogramState } from '../use-histogram'
 export type { IntervalState } from '../use-interval'
-export type { AggregationConfig, AggregationView, AggregationResult } from '#seq-ui/types/aggregations'
+export type { AggregationMetric, AggregationConfig, AggregationView, AggregationResult } from '#seq-ui/types/aggregations'
 export type { EditToQueryOptions } from '#seq-ui/types/input'
 export type { Log } from '#seq-ui/types/messages'
 export type { SortDirection } from '#seq-ui/types/shared'

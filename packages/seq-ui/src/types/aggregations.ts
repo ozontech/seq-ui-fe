@@ -6,14 +6,22 @@ export type FunctionKeys = 'count' | 'max'
 export type RangeType = 'relative' | 'absolute'
 export type AggregationShowType = 'table' | 'chart' | 'linear-chart'
 
-export type Aggregation = {
+export type AggregationMetric = {
 	field: string
 	fn: SeqapiV1AggregationFuncDto
+	groupBy?: string
+	quantiles?: number[]
+	bucketRate?: string
+}
+
+export type Aggregation = AggregationMetric & {
+	// Persistent layout identity is independent of the local request/revision ID.
+	widgetId?: string
+	widgetName?: string
+	secondary?: AggregationMetric
 	width?: number
 	updatedAt?: Date
 	height?: number
-	groupBy?: string
-	quantiles?: number[]
 	total?: number
 	data?: AggregationData | AggregationTSData | null
 	query?: string
@@ -39,16 +47,15 @@ export type AggregationResult = {
 	total?: number
 	updatedAt?: Date
 	error?: string
+	warning?: string
 }
 
 export type AggregationView = AggregationEntry & { result?: AggregationResult }
 
-export type SaveAggregationBody = {
-	field: string
-	groupBy?: string
-	fn: SeqapiV1AggregationFuncDto
+export type SaveAggregationBody = AggregationMetric & {
 	index: number
-	quantiles?: number[]
+	widgetName?: string
+	secondary?: AggregationMetric
 	shouldIgnorUpdate?: boolean
 	query?: string
 	from?: Duration

@@ -13,9 +13,11 @@ export type AggregationsState = ReturnType<typeof useAggregations>['controls']
 
 function sameRequest(a: AggregationConfig, b: AggregationConfig) {
   const request = (config: AggregationConfig) => ({
+    secondary: config.secondary,
     field: config.field,
     fn: config.fn,
     groupBy: config.groupBy,
+    bucketRate: config.bucketRate,
     quantiles: config.fn === SeqapiV1AggregationFuncDto.AfQuantile ? config.quantiles : undefined,
     query: config.query,
     from: config.from,
@@ -94,7 +96,7 @@ export const useAggregations = (active: ActiveSearch) => {
     return { id: `aggregation-${++nextId}`, config }
   }
 
-  // URLs contain no local IDs. Match each occurrence once, reserving exact
+  // URLs contain no local request IDs. Match each occurrence once, reserving exact
   // matches first so that moving or inserting an identical widget is safe.
   function setAggregations(list: AggregationConfig[], reload = true) {
     const remaining = new Set(entries.value)
