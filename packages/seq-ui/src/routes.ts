@@ -7,6 +7,8 @@ export const SEQ_UI_ROUTES = {
 	errorGroupsTop: 'seq-ui-error-groups-top',
 	errorGroupsDiff: 'seq-ui-error-groups-diff',
 	errorGroup: 'seq-ui-error-groups-details',
+	delayedRequests: 'seq-ui-delayed-requests-index',
+	delayedRequest: 'seq-ui-delayed-requests-details',
 } as const
 
 let router: Router | null = null
