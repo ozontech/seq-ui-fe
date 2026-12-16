@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import { ref, onMounted, computed, watch, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue'
 import type { ViewUpdate } from '@codemirror/view'
 import { EditorView, keymap } from '@codemirror/view'
 import { EditorState, Prec, Compartment } from '@codemirror/state'
@@ -121,6 +121,11 @@ export const useCodemirror = (editorRef: Ref<HTMLDivElement | null>, options: {
 
     nextTick(() => view.value?.focus())
 
+  })
+
+  onBeforeUnmount(() => {
+    view.value?.destroy()
+    view.value = null
   })
 
   watch(options.doc, (value) => {

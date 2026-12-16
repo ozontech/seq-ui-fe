@@ -33,6 +33,7 @@ export const LogControls = defineComponent({
     const renderExpressionInput = () => (
       <ExpressionInput
         placeholder="message:error"
+        clearLabel="Clear query"
         value={props.expression}
         whenChange={props.whenExpressionChange}
         whenEnter={props.whenSubmit}
@@ -40,7 +41,7 @@ export const LogControls = defineComponent({
     )
 
     const renderMainControls = () => (
-      <div class="flex gap-[12px]">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
         <DurationPicker
           from={props.interval.from.value}
           to={props.interval.to.value}
@@ -55,7 +56,7 @@ export const LogControls = defineComponent({
     )
 
     const renderAdditionalControls = () => (
-      <div class="flex gap-[12px]">
+      <div class="flex flex-wrap items-center gap-2">
         <AddWidget
           histogram={props.histogram}
           aggregations={props.aggregations}
@@ -68,7 +69,7 @@ export const LogControls = defineComponent({
     return () => (
       <div class="flex flex-col gap-[20px]">
         {renderExpressionInput()}
-        <div class="flex justify-between gap-[12px]">
+        <div class="flex flex-wrap items-center justify-between gap-[12px]">
           {renderAdditionalControls()}
           {renderMainControls()}
         </div>

@@ -1,5 +1,7 @@
 import { nextTick, defineComponent, computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import { X } from 'lucide-vue-next'
+import { Button } from '#seq-ui-kit'
 import { prop } from '#seq-ui/lib/prop-types'
 import { cn } from "#seq-ui/lib/utils"
 
@@ -13,6 +15,7 @@ const props = {
   value: prop<string>().required(),
   loading: prop<boolean>().optional(false),
   placeholder: prop<string>().optional(''),
+  clearLabel: prop<string>().optional(),
   whenChange: prop<(value: string) => void>().required(),
   whenEnter: prop<(value: string) => void>().required(),
   whenBlur: prop<() => void>().optional(() => undefined),
@@ -52,6 +55,16 @@ export const ExpressionInput = defineComponent({
       whenEscape: props.whenEscape,
     })
 
+    const clear = () => {
+      const view = codemirror.view.value
+      if (!view) return
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: '' },
+        selection: { anchor: 0 },
+      })
+      view.focus()
+    }
+
     const handleSelectSuggestion = (text: string) => {
       const matchInfo = { start: 0, end: 0 }
       const resultText = text.replace(/\$\{\d+:(.*?)\}/g, (_, innerValue, offset) => {
@@ -78,7 +91,7 @@ export const ExpressionInput = defineComponent({
       <div
         id={props.id}
         class={props.bare ? 'flex grow items-center gap-[8px] w-full' : cn(
-          'flex grow items-center gap-[8px] w-full border border-input rounded-md shadow-xs bg-transparent px-3 py-2',
+          'flex box-border grow items-center gap-[8px] w-full border border-input rounded-md shadow-xs bg-transparent px-3 py-2',
           codemirror.active.value && 'border-ring ring-ring/50 ring-[3px]',
         )}
       >
@@ -86,9 +99,21 @@ export const ExpressionInput = defineComponent({
           whenSelect={handleSelectSuggestion}
         />
         <div
-          class="grow"
+          class="min-w-0 grow"
           ref={editorRef}
         />
+        {props.clearLabel && props.value && (
+          <Button
+            {...{ type: 'button', title: props.clearLabel }}
+            aria-label={props.clearLabel}
+            variant="ghost"
+            size="icon"
+            class="size-6 text-muted-foreground"
+            whenClick={clear}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        )}
       </div>
     )
   },

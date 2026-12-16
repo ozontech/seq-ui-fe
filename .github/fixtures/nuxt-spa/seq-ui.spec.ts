@@ -342,6 +342,25 @@ test.describe('log search', () => {
     expect(searches).toHaveLength(2)
   })
 
+  test('clearing the draft returns focus and only Enter replaces the applied search', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.goto('/seq?q=applied&from=900&to=60')
+    await expect(page.getByText(result('applied'))).toBeVisible()
+    const url = page.url()
+    const editor = page.locator('.cm-content')
+    const clear = page.getByRole('button', { name: 'Clear query' })
+    await clear.press('Space')
+    await expect(editor).toBeFocused()
+    await expect(clear).toHaveCount(0)
+    await expect(page).toHaveURL(url)
+    await expect(page.getByText(result('applied'))).toBeVisible()
+    expect(searches).toHaveLength(1)
+    await page.keyboard.press('Enter')
+    await expect(page.getByText(result(''))).toBeVisible()
+    expect(searches.map(request => request.postDataJSON().query)).toEqual(['applied', ''])
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ q: '', from: '900', to: '60' })
+  })
+
   test('empty Enter, draft, repeat, back and forward use one history entry per search', async ({ page }) => {
     const queries: string[] = []
     page.on('request', request => {
