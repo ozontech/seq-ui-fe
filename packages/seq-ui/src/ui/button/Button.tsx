@@ -1,9 +1,9 @@
 import type { PrimitiveProps } from "reka-ui"
 import { defineComponent, type HTMLAttributes } from "vue"
-import type { ButtonVariants } from "."
+import type { ButtonVariants } from "./variants"
 import { Primitive } from "reka-ui"
 import { cn } from "#seq-ui/lib/utils"
-import { buttonVariants } from "."
+import { buttonVariants } from "./variants"
 import { prop } from "#seq-ui/lib/prop-types"
 
 interface Props extends PrimitiveProps {
