@@ -5,6 +5,8 @@ import { jiti } from './setup.mjs'
 const { effectScope, shallowRef } = await jiti.import('vue')
 const { useAggregations } = await jiti.import('#seq-ui/composables/aggregations')
 const { standaloneCodec } = await jiti.import('#seq-ui/composables/search/use-search-route')
+const { buildDelayedRequest } = await jiti.import('#seq-ui/composables/delayed/start')
+const { delayedWidgets, delayedWidgetConfigs } = await jiti.import('#seq-ui/normalizers/delayed-result')
 const { getAggregationForm, getAggregation, validateAggregationForm } =
   await jiti.import('#seq-ui/components/aggregation-drawer/helpers')
 const range = { from: '2026-01-01T10:00:00Z', to: '2026-01-01T11:00:00Z' }
@@ -29,6 +31,8 @@ test('forms, preview and search links reject invalid calculations on either side
   for (const input of bad) {
     assert.ok(Object.values(validateAggregationForm(getAggregationForm(input))).some(Boolean))
     assert.deepEqual(standaloneCodec.decode({ ag: JSON.stringify(input) }).widgets.aggregations, [])
+    assert.throws(() => buildDelayedRequest({ ...range, query: 'logs', widgets: { aggregations: [input] } }, 1),
+      /aggregation settings/)
     await controls.previewAggregation(input)
     assert.equal(controls.preview.value, undefined)
     await controls.addAggregation(input)
@@ -96,4 +100,32 @@ test('a chart split by server limits retains successful series and warns if its 
   assert.match(result.warning, /Calculation 2 failed. Timeout/)
   assert.equal(result.total, 1)
   assert.equal(result.data[0].metricIndex, 0)
+})
+
+test('delayed calculations retain the shared ID, name, rate, dimensions and series order on repeat', () => {
+  const build = aggregations => buildDelayedRequest({ ...range, query: 'logs', widgets: { histogram: false, aggregations } }, 1)
+  const single = { field: 'region', fn: 'count' }
+  const request = build([config, single])
+  assert.deepEqual(request.aggregations.map(item => item.agg_func), ['avg', 'count', 'count'])
+  assert.equal(request.aggregations[1].target_bucket_rate, '5m')
+  const response = {
+    aggregations_ts: [3, 7].map(value => ({ data: { result: [{ metric: { service: 'api' }, values: [{ value }] }] } })),
+    aggregations: [{ buckets: [{ key: 'east', value: 1 }] }],
+  }
+  const { widgets } = delayedWidgets({ request, response })
+  assert.equal(widgets.length, 2)
+  assert.deepEqual(widgets[0].data.map(item => item.result[0].value), [3, 7])
+  assert.equal(widgets[1].data[0].name, 'east')
+  const repeated = build(delayedWidgetConfigs(request))
+  assert.deepEqual(repeated.aggregations, request.aggregations)
+  const layout = JSON.parse(repeated.meta)
+  for (const item of layout.slice(0, 2)) {
+    assert.equal(item.widgetId, config.widgetId)
+    assert.equal(item.widgetName, config.widgetName)
+    assert.equal(item.width, config.width)
+    assert.equal(item.height, config.height)
+  }
+  const copied = build([config, config, { ...config, widgetId: undefined }])
+  assert.equal(delayedWidgetConfigs(copied).length, 3)
+  assert.equal(delayedWidgetConfigs(request, 'invalid').length, 3)
 })

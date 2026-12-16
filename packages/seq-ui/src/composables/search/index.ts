@@ -2,6 +2,8 @@
 // Execution handles, request queues and per-run clients stay private.
 export { useLogSearch, type LogSearch, type LogSearchOptions } from './use-log-search'
 export { useLogCompare, type LogCompare } from './use-log-compare'
+export type { DelayedStart, DelayedInput } from '../delayed/start'
+export type { StartRequest } from '#seq-ui/api/services/delayed'
 export type { LogExport } from './use-log-export'
 export type { ExportRequest, SavedExportRequest } from '#seq-ui/api/services/seq-ui-server'
 export { useSearchMetadata } from './use-search-metadata'
