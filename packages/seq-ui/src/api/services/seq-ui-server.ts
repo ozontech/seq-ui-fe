@@ -178,7 +178,9 @@ export class SeqUiServerService extends Api {
     }, { signal })
     const failure = widgetError(data.error)
     if (failure && !data.partialResponse) throw new Error(failure)
-    return normalizeBuckets(data.histogram?.buckets ?? [], intervalMs)
+    const histogram = normalizeBuckets(data.histogram?.buckets ?? [], intervalMs)
+    if (data.partialResponse || data.error?.code === SeqapiV1ErrorCodeDto.AecPartialResponse) histogram.partial = true
+    return histogram
   }
 
   async fetchAggregation({ timeseries, ...args }: {

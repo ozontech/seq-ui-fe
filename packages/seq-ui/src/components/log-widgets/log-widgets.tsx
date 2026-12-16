@@ -34,8 +34,6 @@ export const LogWidgets = defineComponent({
       )
     ))
 
-    const total = computed(() => props.histogram.state.value.y.reduce((acc, value) => acc + Number(value || 0), 0))
-
     const timeParams = computed(() => {
       const { from, to } = props.interval.toDates()
 
@@ -71,7 +69,8 @@ export const LogWidgets = defineComponent({
             <HistogramWidget
               data={dataset.value}
               timeParams={timeParams.value}
-              total={total.value}
+              total={props.histogram.total.value}
+              partial={props.histogram.state.value.partial}
               isLoading={props.histogram.isLoading.value}
               error={props.histogram.error.value}
               whenRefresh={props.histogram.fetchHistogram}

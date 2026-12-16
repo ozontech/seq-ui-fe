@@ -13,9 +13,13 @@ export type HistogramState = ReturnType<typeof useHistogram>['controls']
 export const useHistogram = (active: ActiveSearch) => {
   const visible = ref(false)
   const state = shallowRef(defaultHistogram())
-  const phase = ref<'idle' | 'embedded' | 'separate' | 'ready' | 'error'>('idle')
+  const phase = ref<'idle' | 'embedded' | 'separate' | 'partial' | 'ready' | 'error'>('idle')
   const isLoading = computed(() => phase.value === 'embedded' || phase.value === 'separate')
   const error = computed(() => phase.value === 'error')
+  const total = computed(() => {
+    if (phase.value !== 'ready' && phase.value !== 'partial') return
+    return state.value.y.reduce((sum, count) => sum + (count || 0), 0)
+  })
   let pending: AbortController | undefined
 
   function clear() {
@@ -28,16 +32,16 @@ export const useHistogram = (active: ActiveSearch) => {
   // A replacement row request inherits an unfinished embedded histogram.
   // Sorting must leave an independent request or an existing chart alone.
   function beginEmbedded() {
-    if (!visible.value || (phase.value !== 'idle' && phase.value !== 'embedded')) return false
+    if (!visible.value || !['idle', 'embedded', 'partial'].includes(phase.value)) return false
     phase.value = 'embedded'
     return true
   }
 
   function finishEmbedded(data?: Histogram, partial = false) {
     if (phase.value !== 'embedded') return
-    if (data) state.value = data
+    if (data) state.value = partial ? { ...data, partial: true } : data
     // Keep partial buckets visible, but allow retry of the initial request.
-    phase.value = data && !partial ? 'ready' : 'idle'
+    phase.value = !data ? 'idle' : partial ? 'partial' : 'ready'
   }
 
   async function fetchHistogram() {
@@ -77,7 +81,7 @@ export const useHistogram = (active: ActiveSearch) => {
   return {
     visible, clear, beginEmbedded, finishEmbedded,
     controls: {
-      visible: computed(() => visible.value), changeVisibility, isLoading, state, error,
+      visible: computed(() => visible.value), changeVisibility, isLoading, state, error, total,
       fetchHistogram, addHistogram: () => changeVisibility(true),
     },
   }

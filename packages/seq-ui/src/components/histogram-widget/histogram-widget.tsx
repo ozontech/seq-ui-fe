@@ -1,9 +1,11 @@
+import { RequestError } from '#seq-ui/components/request-error'
 import { defineComponent, type ExtractPublicPropTypes } from 'vue'
 import { prop } from '#seq-ui/lib/prop-types'
 
 import { Button } from '#seq-ui-kit'
 import { Widget } from '../widget'
 import { Histogram } from '../histogram'
+import { histogramTitle } from './title'
 
 export const histogramWidgetProps = {
   /** Столбцы: timestamp в секундах */
@@ -12,6 +14,7 @@ export const histogramWidgetProps = {
   timeParams: prop<{ min: number; max: number; step: number }>().optional(),
   /** Сумма по всем столбцам */
   total: prop<number>().optional(),
+  partial: prop<boolean>().optional(false),
   isLoading: prop<boolean>().optional(false),
   error: prop<boolean>().optional(false),
   whenRefresh: prop<() => void>().optional(),
@@ -27,15 +30,15 @@ export const HistogramWidget = defineComponent({
   setup(props) {
     return () => (
       <Widget
-        renderTitle={() => <span class="text-base font-semibold">Messages count</span>}
+        fullscreenable
+        renderTitle={() => histogramTitle(props.isLoading || props.error ? undefined : props.total, props.partial)}
         whenRefresh={props.whenRefresh}
         whenDelete={props.whenClose}
       >
         {props.isLoading ? <div role="status">Loading histogram…</div> : props.error ? (
-          <div role="alert" class="flex items-center gap-3">
-            Could not load histogram.
+          <RequestError message="Could not load histogram.">
             {props.whenRefresh && <Button variant="secondary" whenClick={props.whenRefresh}>Retry</Button>}
-          </div>
+          </RequestError>
         ) : (
           <Histogram
             timeParams={props.timeParams}

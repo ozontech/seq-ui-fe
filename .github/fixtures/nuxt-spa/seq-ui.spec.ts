@@ -958,6 +958,27 @@ test.describe('log search', () => {
     await page.getByRole('menuitem', { name, exact: true }).click()
   }
 
+  test('fullscreen histogram returns the existing plot to the page on close', async ({ page }) => {
+    const searches = trackSearches(page)
+    await page.route('**/seqapi/v1/search', route => {
+      const { from } = route.request().postDataJSON()
+      const buckets = [{ key: String(Date.parse(from)), docCount: '2' }]
+      return route.fulfill({ json: { events: [event], histogram: { buckets } } })
+    })
+    await page.goto('/seq?q=first&histogram=true')
+    const enter = page.getByRole('button', { name: 'Enter fullscreen' })
+    const plot = page.locator('.u-over')
+    await expect(plot).toBeVisible()
+    await enter.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.locator('.u-over')).toBeVisible()
+    await expect(plot).toHaveCount(1)
+    await dialog.getByRole('button', { name: 'Exit fullscreen' }).click()
+    await expect(enter).toBeFocused()
+    await expect(plot).toBeVisible()
+    expect(searches).toHaveLength(1)
+  })
+
   test('reordering and deleting during a shared batch preserves surviving slots and response positions', async ({ page }) => {
     const searches = trackSearches(page)
     const held: Route[] = []

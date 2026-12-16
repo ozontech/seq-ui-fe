@@ -3,6 +3,7 @@ import type { Duration } from '#seq-ui/types/duration'
 export type Histogram = {
   x: string[]
   y: number[]
+  partial?: boolean
 
   // изначальный таймстемп для перевода в другие таймзоны
   _x: Date[]
