@@ -1,90 +1,84 @@
-import { equals, isNil, pick } from 'ramda'
-
-import type { AggregationForm } from './types'
-import type { Aggregation } from '#seq-ui/types/aggregations'
-import { SeqapiV1AggregationFuncDto } from '#seq-ui/api/generated/seq-ui-server'
+import { equals, pick } from 'ramda'
+import { countRate } from '#seq-ui/helpers/linear-series'
+import { supportsFunction } from '#seq-ui/composables/search/widget-config'
+import { SeqapiV1AggregationFuncDto as Fn } from '#seq-ui/api/generated/seq-ui-server'
 import { isEmptyDuration } from '#seq-ui/helpers/duration'
+import type { Aggregation, AggregationMetric, AggregationShowType, SaveAggregationBody } from '#seq-ui/types/aggregations'
+import type { AggregationForm, AggregationFormErrors, MetricForm } from './types'
 
-export const getAggregationForm = (aggregation?: Aggregation): AggregationForm => {
-  const {
-    showType: type = 'table',
-    fn = SeqapiV1AggregationFuncDto.AfCount,
-    field,
-    groupBy,
-    quantiles = [],
-    query,
-    from,
-    to,
-  } = aggregation ?? {}
-
-  const isIndependent = query || !isEmptyDuration(from) || !isEmptyDuration(to)
-
+export function metricForm(metric?: AggregationMetric): MetricForm {
   return {
-    type,
-    fn,
-    field,
-    groupBy,
-    quantiles: quantiles.map((item) => item.toString()),
-    isIndependent: Boolean(isIndependent),
+    fn: metric?.fn ?? Fn.AfCount,
+    field: metric?.field,
+    groupBy: metric?.groupBy,
+    bucketRate: metric?.bucketRate ?? '',
+    quantiles: metric?.quantiles?.map(String) ?? [],
+  }
+}
+
+export function getAggregationForm(aggregation?: Aggregation): AggregationForm {
+  const { query, from, to, showType, widgetName, secondary } = aggregation ?? {}
+  return {
+    ...metricForm(aggregation),
+    type: showType ?? 'table',
+    widgetName: widgetName ?? '',
+    secondary: secondary && metricForm(secondary),
+    isIndependent: !!query || !isEmptyDuration(from) || !isEmptyDuration(to),
     query: query ?? '',
     from: from ?? {},
-    to: (isNil(to) || isEmptyDuration(to)) ? {} : to,
+    to: to ?? {},
   }
 }
 
 export const validateQuantile = (value: string) => {
   const num = Number(value)
-  return isNaN(num) || num === 0 || num > 0.99 || num < 0.01
+  return !Number.isFinite(num) || num > 0.99 || num < 0.01
 }
 
-export const validateAggregationForm = (form: AggregationForm) => {
-  const isQuantileFn = form.fn === SeqapiV1AggregationFuncDto.AfQuantile
-  const isNotCountFn = form.fn !== SeqapiV1AggregationFuncDto.AfCount
-
+function metricErrors(metric: MetricForm, type: AggregationShowType) {
+  const count = metric.fn === Fn.AfCount
   return {
-    fn: isNil(form.fn),
-    field: !form.field && !form.groupBy,
-    groupBy: isNotCountFn && !form.groupBy,
-    quantiles: isQuantileFn && (form.quantiles.length === 0 || form.quantiles.some(validateQuantile)),
+    fn: !supportsFunction(metric.fn, type),
+    bucketRate: count && type === 'linear-chart' && !!metric.bucketRate && !countRate(metric.fn, type, metric.bucketRate),
+    field: !metric.field?.trim(),
+    groupBy: !count && !metric.groupBy?.trim(),
+    quantiles: metric.fn === Fn.AfQuantile && (!metric.quantiles.length || metric.quantiles.some(validateQuantile)),
   }
 }
 
-export const getAggregation = (form: AggregationForm, index: number) => {
-  const {
-    type: showType,
-    fn = SeqapiV1AggregationFuncDto.AfCount,
-    field = '',
-    groupBy = '',
-    quantiles,
-    query,
-    from,
-    to,
-    isIndependent,
-  } = form
+export function validateAggregationForm(form: AggregationForm): AggregationFormErrors {
+  const errors: AggregationFormErrors = metricErrors(form, form.type)
+  if (form.secondary) {
+    const other = metricErrors(form.secondary, form.type)
+    if (form.type !== 'linear-chart') other.fn = true
+    if (Object.values(other).some(Boolean)) errors.secondary = other
+  }
+  return errors
+}
 
+function readMetric(form: MetricForm, type: AggregationShowType): AggregationMetric {
+  const { fn = Fn.AfCount, field = '', groupBy, quantiles, bucketRate } = form
   return {
-    shouldIgnorUpdate: false,
-    index,
-    showType,
-    fn,
-    field,
-    groupBy,
-    quantiles: quantiles
-      .map((value) => Number(value))
-      .filter((value): value is number => !isNaN(value)),
-    ...isIndependent ? {
-      query,
-      from,
-      to,
-    } : {},
+    fn, field, groupBy: fn === Fn.AfCount ? undefined : groupBy,
+    quantiles: fn === Fn.AfQuantile ? quantiles.map(Number) : undefined,
+    bucketRate: countRate(fn, type, bucketRate),
   }
 }
 
-const fields: Array<keyof Aggregation> = ['showType', 'fn', 'field', 'groupBy', 'quantiles', 'query', 'from', 'to']
+export function getAggregation(form: AggregationForm, index: number): SaveAggregationBody {
+  const { type, query, from, to, isIndependent, secondary, widgetName } = form
+  return {
+    ...readMetric(form, type),
+    index, showType: type, widgetName: widgetName.trim() || undefined,
+    secondary: secondary && readMetric(secondary, type),
+    ...isIndependent ? { query, from, to } : {},
+  }
+}
 
-export const isEqualAggregations = (a?: Aggregation, b?: Aggregation) => {
-  const aggregationA = a && pick(fields, a)
-  const aggregationB = b && pick(fields, b)
+const fields: Array<keyof Aggregation> = [
+  'showType', 'fn', 'bucketRate', 'field', 'groupBy', 'quantiles', 'query', 'from', 'to', 'widgetName', 'secondary',
+]
 
-  return equals(aggregationA, aggregationB)
+export function isEqualAggregations(a?: Aggregation, b?: Aggregation) {
+  return equals(a && pick(fields, a), b && pick(fields, b))
 }

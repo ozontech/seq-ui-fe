@@ -2,10 +2,11 @@ import { prop } from "#seq-ui/lib/prop-types";
 import { computed, defineComponent, type VNode } from "vue";
 import { cn } from "#seq-ui/lib/utils"
 
-import type { AggregationForm, AggregationFormErrors } from './types'
+import type { AggregationForm, AggregationFormErrors, MetricErrors, MetricForm } from './types'
 import type { AggregationShowType } from "#seq-ui/types/aggregations";
 import { SeqapiV1AggregationFuncDto } from "#seq-ui/api/generated/seq-ui-server";
 import {
+  Button,
   Combobox,
   ComboboxAnchor,
   ComboboxEmpty,
@@ -15,6 +16,7 @@ import {
   ComboboxItemIndicator,
   ComboboxList,
   ComboboxTrigger,
+  Input,
   Label,
   Select,
   SelectContent,
@@ -32,56 +34,35 @@ import {
 } from "#seq-ui-kit";
 import { AGGREGATION_TYPES } from "#seq-ui/constants/aggregation";
 import { Check, ChevronsUpDown } from "lucide-vue-next";
-import { validateQuantile } from "./helpers";
+import { supportsFunction } from '#seq-ui/composables/search/widget-config'
+import { metricForm, validateQuantile } from "./helpers";
 
 const props = {
   form: prop<AggregationForm>().required(),
   errors: prop<AggregationFormErrors>().required(),
   functions: prop<string[]>().required(),
   fields: prop<string[]>().required(),
-  isQueryChangeable: prop<boolean>().optional(false),
   whenChange: prop<(form: AggregationForm) => void>().required(),
-  whenSubmit: prop<() => void>().required(),
 }
 
-// TODO: use value from /limits
-const QUANTILIES_LIMIT = 3
+const QUANTILES_LIMIT = 3
 
-// TODO: solve focus warning in combobox and select
-export const AggregationDrawerContent = defineComponent({
-  name: 'AggregationDrawerContent',
-  props,
+const MetricInputs = defineComponent({
+  name: 'MetricInputs',
+  props: {
+    form: prop<MetricForm>().required(),
+    errors: prop<MetricErrors>().required(),
+    type: prop<AggregationShowType>().required(),
+    functions: props.functions,
+    fields: props.fields,
+    whenChange: prop<(form: MetricForm) => void>().required(),
+  },
   setup(props) {
-    const whenChange = <Key extends keyof AggregationForm>(field: Key) =>
-      (value: AggregationForm[Key]) => {
-        props.whenChange({ ...props.form, [field]: value })
-      }
-
-    const whenChangeType = (value: string) => {
-      const isUnique = props.form.fn === SeqapiV1AggregationFuncDto.AfUnique
-      const updatedFn = value === 'linear-chart' && isUnique ? undefined : props.form.fn
-
-      props.whenChange({
-        ...props.form,
-        fn: updatedFn,
-        type: value as AggregationShowType,
-      })
-    }
-
-    const renderTypeTabs = () => (
-      <Tabs value={props.form.type} whenChange={whenChangeType}>
-        <TabsList>
-          {AGGREGATION_TYPES.map(({ id, Icon, name }) => (
-            <TabsTrigger key={id} value={id}>
-              <Icon size={16} /> {name}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-    )
+    const whenChange = <Key extends keyof MetricForm>(field: Key) =>
+      (value: MetricForm[Key]) => props.whenChange({ ...props.form, [field]: value })
 
     const renderSelector = (
-      fieldName: keyof AggregationForm,
+      fieldName: keyof MetricForm,
       placeholder: string,
       options: string[]
     ) => (
@@ -93,6 +74,7 @@ export const AggregationDrawerContent = defineComponent({
         <ComboboxAnchor class="w-full">
           <ComboboxInput
             class={cn(props.errors[fieldName] && 'text-destructive placeholder:text-destructive')}
+            aria-label={fieldName === 'field' ? 'Field' : 'Group by'}
             placeholder={placeholder}
           />
           <ComboboxTrigger class="absolute end-0 inset-y-0 flex items-center justify-center px-3">
@@ -122,14 +104,14 @@ export const AggregationDrawerContent = defineComponent({
         value={props.form.fn}
         whenValueChange={(value) => whenChange('fn')(value as SeqapiV1AggregationFuncDto)}
       >
-        <SelectTrigger class="w-full">
+        <SelectTrigger aria-label="Function" class="w-full">
           <SelectValue
             class={cn(props.errors.fn && 'text-destructive placeholder:text-destructive')}
-            placeholder={'count'}
+            placeholder="Choose a function"
           >{props.form.fn}</SelectValue>
         </SelectTrigger>
         <SelectContent>
-          {props.functions.map(fn => (
+          {props.functions.filter(fn => supportsFunction(fn, props.type)).map(fn => (
             <SelectItem key={fn} value={fn}>
               {fn}
             </SelectItem>
@@ -152,15 +134,11 @@ export const AggregationDrawerContent = defineComponent({
       return renderSelector('groupBy', 'service', props.fields)
     })
 
-    const visibleQuantilies = computed(() => {
-      const isQuantile = props.form.fn === SeqapiV1AggregationFuncDto.AfQuantile
+    const visibleQuantiles = computed(() => props.form.fn === SeqapiV1AggregationFuncDto.AfQuantile)
 
-      return isQuantile
-    })
-
-    const quantiliesInput = computed(() => (
+    const quantilesInput = computed(() => (
       <TagsInput
-        max={QUANTILIES_LIMIT}
+        max={QUANTILES_LIMIT}
         value={props.form.quantiles}
         onChange={(value) => whenChange('quantiles')(value as string[])}
       >
@@ -194,15 +172,78 @@ export const AggregationDrawerContent = defineComponent({
     )
 
     return () => (
-      <div class="flex flex-col gap-[16px]">
-        {renderTypeTabs()}
-        <div class="flex flex-col gap-[8px]">
-          {renderField('Function', functionInput.value)}
-          {renderField('Field', fieldInput.value)}
-          {visibleGroupBy.value && renderField('Group by', groupByInput.value)}
-          {visibleQuantilies.value && renderField('Quantiles', quantiliesInput.value, 'Input number from 0.01 to 0.99')}
-        </div>
+      <div class="flex flex-col gap-[8px]">
+        {renderField('Function', functionInput.value)}
+        {renderField('Field', fieldInput.value)}
+        {props.type === 'linear-chart' && props.form.fn === SeqapiV1AggregationFuncDto.AfCount && (
+          <label class="grid gap-1 text-sm">
+            Count per interval
+            <Input value={props.form.bucketRate} placeholder="Automatic"
+              whenChange={value => whenChange('bucketRate')(value.trim())}
+              {...{ 'aria-invalid': !!props.errors.bucketRate }} />
+            <span class={props.errors.bucketRate ? 'text-destructive' : 'text-muted-foreground'}>
+              Use a positive interval such as 10s, 1m or 1h. Leave blank for the chart step.
+            </span>
+          </label>
+        )}
+        {visibleGroupBy.value && renderField('Group by', groupByInput.value)}
+        {visibleQuantiles.value && renderField('Quantiles', quantilesInput.value, 'Input number from 0.01 to 0.99')}
       </div>
     )
   }
+})
+
+export const AggregationDrawerContent = defineComponent({
+  name: 'AggregationDrawerContent',
+  props,
+  setup(props) {
+    const change = (patch: Partial<AggregationForm>) => props.whenChange({ ...props.form, ...patch })
+    const changeType = (value: string) => {
+      const type = value as AggregationShowType
+      change({
+        type,
+        fn: supportsFunction(props.form.fn, type) ? props.form.fn : undefined,
+        secondary: type === 'linear-chart' ? props.form.secondary : undefined,
+      })
+    }
+
+    return () => {
+      const { form, functions, fields, errors } = props
+      const shared = { functions, fields, type: form.type }
+      return (
+        <div class="flex flex-col gap-4">
+          <Tabs value={form.type} whenChange={changeType}>
+            <TabsList>
+              {AGGREGATION_TYPES.map(({ id, Icon, name }) => (
+                <TabsTrigger key={id} value={id}>
+                  <Icon size={16} /> {name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <label class="grid gap-1 text-sm">
+            Widget name
+            <Input value={form.widgetName} placeholder="Optional name" whenChange={widgetName => change({ widgetName })} />
+          </label>
+          <div class={cn('grid gap-4', form.secondary && 'sm:grid-cols-2')}>
+            <section aria-label="First calculation" class="min-w-0">
+              <MetricInputs {...shared} form={form} errors={errors} whenChange={change} />
+            </section>
+            {form.secondary && (
+              <section aria-label="Second calculation" class="min-w-0">
+                <MetricInputs {...shared} form={form.secondary} errors={errors.secondary ?? {}}
+                  whenChange={secondary => change({ secondary })} />
+              </section>
+            )}
+          </div>
+          {form.type === 'linear-chart' && (
+            <Button variant="outline" class="self-start"
+              whenClick={() => change({ secondary: form.secondary ? undefined : metricForm() })}>
+              {form.secondary ? 'Remove second calculation' : 'Add calculation'}
+            </Button>
+          )}
+        </div>
+      )
+    }
+  },
 })

@@ -99,9 +99,7 @@ export const AggregationDrawer = defineComponent({
           errors={invalid.value ? errors.value : {}}
           functions={props.functions}
           fields={props.fields}
-          isQueryChangeable={props.isQueryChangeable}
           whenChange={whenChangeForm}
-          whenSubmit={whenSubmit}
         />
       </div>
     )
