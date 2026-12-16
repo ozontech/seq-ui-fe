@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 import type { Keyword, TextFieldsMap } from '#seq-ui/types/tokens'
 import { getApi } from '#seq-ui/api/client'
@@ -24,12 +24,25 @@ export const useTokensStore = defineStore('seq-ui/tokens', () => {
 		textFieldsMap.value = indexed
 	}
 
+	// Hints belong to the current client and account. The previous client
+	// may finish after a switch, including when an adapter ignores cancellation.
+	let pending: Promise<void> | undefined
+	watch(() => getApi().seqUiServer, () => {
+		pending = undefined
+		setKeywords([])
+	}, { flush: 'sync' })
+
 	const fetchKeywords = async () => {
-		if (keywords.value.length) {
-			return
-		}
-		const result = await getApi().seqUiServer.fetchKeywords()
-		setKeywords(result)
+		if (keywords.value.length) return
+		if (pending) return pending
+		const client = getApi().seqUiServer
+		const request = client.fetchKeywords().then(fields => {
+			if (pending === request) setKeywords(fields)
+		}).finally(() => {
+			if (pending === request) pending = undefined
+		})
+		pending = request
+		return request
 	}
 
 	return {

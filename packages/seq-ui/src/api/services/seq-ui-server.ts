@@ -111,9 +111,8 @@ export class SeqUiServerService extends Api {
   }
 
   async getLogsLifespan() {
-    return {
-      lifespan: 1
-    }
+    const { data } = await this.seqapiV1GetLogsLifespan()
+    return data
   }
 
   async getPinnedFields() {

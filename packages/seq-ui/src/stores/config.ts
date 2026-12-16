@@ -35,8 +35,17 @@ export const useConfigStore = defineStore('seq-ui/config', () => {
 	}
 
 	const fetchLogsLifespan = async () => {
-		const lifespan = await getApi().seqUiServer.getLogsLifespan()
-		logsLifespan.value = lifespan.lifespan
+		const client = getApi().seqUiServer
+		logsLifespan.value = undefined
+		try {
+			const { lifespan } = await client.getLogsLifespan()
+			if (client === getApi().seqUiServer && lifespan && lifespan > 0 && Number.isSafeInteger(lifespan)
+				&& Number.isFinite(new Date(Date.now() - lifespan * 1000).getTime())) {
+				logsLifespan.value = lifespan
+			}
+		} catch {
+			// A missing optional endpoint must not block shorter searches.
+		}
 	}
 
 	return {
