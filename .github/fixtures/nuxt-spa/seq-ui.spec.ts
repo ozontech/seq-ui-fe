@@ -91,6 +91,74 @@ test('pinned fields retain zero and false and only known fields offer query acti
   await expect(page.locator('.cm-content')).toHaveText('http.status:"0" AND NOT cached:"false"')
 })
 
+test('compare uses loaded rows, preserves the draft and restores the pair from its link', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/search') || path.includes('/events/')) requests.push(path.split('/').pop()!)
+  })
+  await page.route('**/seqapi/v1/search', route => route.fulfill({
+    json: { events: [event, { ...event, id: 'event-2', data: { message: 'Second log' } }] },
+  }))
+  await page.goto('/seq?q=applied&env=test#keep')
+  const editor = page.locator('.cm-content')
+  await editor.press('ControlOrMeta+a')
+  await page.keyboard.insertText('draft')
+  const first = page.getByRole('button', { name: 'Compare event-1' })
+  await first.click()
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Open in new tab' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Compare event-2' }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Compare logs' })
+  await expect(dialog).toContainText('Only in first')
+  await expect(dialog).toContainText('Changed')
+  await expect(page).toHaveURL(url => url.searchParams.get('compare') === 'event-1,event-2')
+  await dialog.getByRole('button', { name: 'Close comparison' }).click()
+  await expect(editor).toHaveText('draft')
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Compare logs', exact: true }).click()
+  await expect(dialog).toBeVisible()
+  expect(requests).toEqual(['search'])
+  await page.reload()
+  await expect(dialog.locator('tbody')).toContainText('Second log')
+  await expect(dialog.locator('tbody')).toContainText('Fixture log')
+  await dialog.getByRole('button', { name: 'Clear comparison' }).click()
+  await expect(page).toHaveURL(/\/seq\?q=applied&env=test#keep$/)
+  await expect(first).toHaveAttribute('aria-pressed', 'false')
+  expect(requests.sort()).toEqual(['event-1', 'event-2', 'search', 'search'])
+})
+
+test('compare-only link keeps each opaque ID in a single path segment', async ({ page }) => {
+  const id = 'evt/1+x=,part'
+  const encoded = encodeURIComponent(id)
+  await page.route(url => url.pathname.endsWith('/events/' + encoded), route =>
+    route.fulfill({ json: { event: { ...event, id, data: { message: 'Opaque ID' } } } }))
+  await page.goto(`/seq?compare=event-1&compare=${encoded}`)
+  const dialog = page.getByRole('dialog', { name: 'Compare logs' })
+  await expect(dialog.locator('tbody')).toContainText('Opaque ID')
+  await expect(dialog.locator('tbody')).toContainText('Fixture log')
+  await expect(dialog.locator('thead')).toContainText(id)
+})
+
+test('compare-only link retries a missing log without executing a search', async ({ page }) => {
+  const calls: string[] = []
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/search') || path.includes('/events/')) calls.push(path.split('/').pop()!)
+  })
+  await page.route('**/events/event-2', route => route.fulfill({ status: 404 }), { times: 1 })
+  await page.goto('/seq?compare=event-1,event-2')
+  const dialog = page.getByRole('dialog', { name: 'Compare logs' })
+  await expect(dialog).toContainText('Fixture log')
+  await expect(dialog).toContainText('Log not found.')
+  await dialog.getByRole('button', { name: 'Retry event-2' }).click()
+  await expect(dialog.locator('tbody')).toContainText('Second log')
+  await dialog.getByRole('button', { name: 'Clear comparison' }).click()
+  await expect(page).toHaveURL(/\/seq$/)
+  await expect(page.getByRole('heading', { name: 'Search logs' })).toBeVisible()
+  expect(calls.sort()).toEqual(['event-1', 'event-2', 'event-2'])
+})
+
 test('surrounding logs constrain both OR branches in the submitted search', async ({ page, context }) => {
   const searches: Request[] = []
   await context.route('**/seqapi/v1/search', route => {

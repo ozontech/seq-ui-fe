@@ -6,6 +6,7 @@ import { Button } from '#seq-ui-kit'
 import LogPagination from '#seq-ui-slots/LogPagination'
 import LogTable from '#seq-ui-slots/LogTable'
 import LogExport from '#seq-ui-slots/LogExport'
+import LogCompare from '#seq-ui-slots/LogCompare'
 import SearchControls from '#seq-ui-slots/SearchControls'
 import type { LogSearch } from '#seq-ui/composables/search'
 import { prop } from '#seq-ui/lib/prop-types'
@@ -95,6 +96,8 @@ export const MessagesLayout = defineComponent({
               whenShowTopValues={logs.aggregations.showTopValues}
               whenEditQuery={logs.editQuery}
               fieldSearchHref={fieldSearchHref}
+              compareIds={logs.compare.ids.value}
+              whenCompareToggle={logs.compare.toggle}
             />
           )}
           {results.warning.value && !pagination.pageError.value && !pagination.isChangingPage.value && (
@@ -129,6 +132,7 @@ export const MessagesLayout = defineComponent({
           whenExport={logs.logExport.available.value ? logs.logExport.open : undefined}
         />
         <LogExport state={logs.logExport} fields={logs.keywords.value} />
+        <LogCompare compare={logs.compare} />
         {renderContent()}
       </div>
     )

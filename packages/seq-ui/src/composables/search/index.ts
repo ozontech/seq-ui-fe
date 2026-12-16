@@ -1,13 +1,14 @@
 // Supported search entry point for Vue pages and Nuxt hosts.
 // Execution handles, request queues and per-run clients stay private.
 export { useLogSearch, type LogSearch, type LogSearchOptions } from './use-log-search'
+export { useLogCompare, type LogCompare } from './use-log-compare'
 export type { LogExport } from './use-log-export'
 export type { ExportRequest, SavedExportRequest } from '#seq-ui/api/services/seq-ui-server'
 export { useSearchMetadata } from './use-search-metadata'
 export { useSearchRoute, standaloneCodec, type SearchCodec } from './use-search-route'
 export { defaultRange, parseRange, resolveRange, type TimeRange } from './range'
 export type {
-  PaginationState, ResultLocation, ResultView,
+  CompareIds, PaginationState, ResultLocation, ResultView,
   SearchClient, SearchLocation, SearchNavigation, SearchPhase, SearchRun, SearchSpec, WidgetConfig,
 } from './search-state'
 export type { FetchMessagesRequest, FetchMessagesNormalizedData, PageRequest } from '#seq-ui/api/services/seq-ui-server'

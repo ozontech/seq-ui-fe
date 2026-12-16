@@ -18,6 +18,7 @@ import { useInterval } from '../use-interval'
 import { useHistogram } from '../use-histogram'
 import { parseRange, resolveRange, toDuration, toRange, type TimeRange } from './range'
 import { useLogColumns } from './use-log-columns'
+import { useLogCompare } from './use-log-compare'
 import { useLogExport } from './use-log-export'
 import { useLogResults } from './use-log-results'
 import type { ResultLocation, SearchClient, SearchExecution, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
@@ -49,6 +50,18 @@ export function useLogSearch({
   const draft = ref('')
   const picker = useInterval()
   const columns = useLogColumns(columnStorageKey, navigation)
+  // Defer a direct comparison link until the initial source is available.
+  // Later context switches must clear an existing pair before hiding its IDs.
+  const compareReady = ref(toValue(contextKey) !== null)
+  const compare = useLogCompare({
+    ids: navigation && (() => compareReady.value ? navigation.current.value?.compare : undefined),
+    replace: navigation?.replaceCompare,
+    fetchLog: async (id, signal) => {
+      const client = getClient()
+      if (!client.fetchMessageById) throw new Error('This source cannot load logs by ID.')
+      return client.fetchMessageById(id, signal)
+    },
+  })
   const applied = shallowRef<SearchSpec | null>(null)
   const active = shallowRef<SearchExecution | null>(null)
   const logExport = useLogExport(active, columns.selected)
@@ -139,8 +152,10 @@ export function useLogSearch({
     () => useSeqUi().auth.user.value?.name,
     () => useSeqUi().config.apiUrl,
     () => useSeqUi().http,
-  ], () => {
+  ], ([key]) => {
     contextId++
+    if (compareReady.value) compare.reset()
+    compareReady.value = key !== null
     pending = undefined
     if (run.value && (selection.view.mode === 'pages' || preset.value)) {
       const { from, to, requestQuery } = run.value
@@ -287,7 +302,7 @@ export function useLogSearch({
   }
 
   return {
-    keywords, topValueFields, functions, pinned, columns, logExport, interval, widgets, results,
+    keywords, topValueFields, functions, pinned, columns, compare, logExport, interval, widgets, results,
     draft: computed(() => draft.value),
     applied: computed(() => applied.value),
     hasFixedWindow: computed(() => !!preset.value && results.pagination.view.value.mode === 'scroll'),

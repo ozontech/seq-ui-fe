@@ -2,7 +2,7 @@ import { computed, watch } from 'vue'
 import { useRouter, type LocationQuery, type LocationQueryRaw, type Router } from 'vue-router'
 import { parsePage } from '#seq-ui/helpers/log-pagination'
 import { defaultRange, parseRange, type TimeRange } from './range'
-import type { ResultLocation, SearchLocation, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
+import type { CompareIds, ResultLocation, SearchLocation, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
 import { aggregationConfig } from './widget-config'
 import { parseColumns } from './use-log-columns'
 
@@ -11,7 +11,16 @@ export type SearchCodec = {
   encode: (spec: SearchSpec, widgets: WidgetConfig, results?: ResultLocation) => LocationQueryRaw
   encodeResults?: (spec: SearchSpec, results: ResultLocation) => LocationQueryRaw
   encodeWidgets: (widgets: WidgetConfig, expression: string) => LocationQueryRaw
+  encodeCompare?: (ids: CompareIds | undefined) => LocationQueryRaw
   encodeColumns?: (columns: string[]) => LocationQueryRaw
+}
+
+function decodeCompare(raw: LocationQuery[string]): CompareIds | undefined {
+  const ids = Array.isArray(raw) ? raw : raw?.split(',')
+  if (ids?.length !== 2) return
+  const [a, b] = ids
+  if (!a?.trim() || !b?.trim() || a === b || ids.includes('.') || ids.includes('..')) return
+  return [a, b]
 }
 
 function decodeAggregation(raw: string | null) {
@@ -44,7 +53,7 @@ function resultParams({ expression, range }: SearchSpec, results?: ResultLocatio
 }
 
 export const standaloneCodec: SearchCodec = {
-  decode({ q, from, to, ag, histogram, page, order, columns }) {
+  decode({ q, from, to, ag, histogram, page, order, compare, columns }) {
     const aggregations = (Array.isArray(ag) ? ag : [ag]).flatMap(decodeAggregation)
     const widgets = { histogram: histogram === 'true', aggregations }
     const autoStart = q !== undefined || widgets.histogram || aggregations.length > 0
@@ -52,6 +61,7 @@ export const standaloneCodec: SearchCodec = {
     const expression = (Array.isArray(q) ? q[0] : q) ?? ''
     return {
       expression: autoStart ? expression : null,
+      compare: decodeCompare(compare),
       columns: parseColumns(columns),
       range: parseRange(typeof from === 'string' ? from : undefined, typeof to === 'string' ? to : undefined),
       widgets,
@@ -66,6 +76,10 @@ export const standaloneCodec: SearchCodec = {
   },
   encodeResults: resultParams,
   encodeColumns: columns => ({ columns: columns.join(',') }),
+  encodeCompare(ids) {
+    // Keep traditional links readable. Repeated keys preserve IDs containing commas.
+    return { compare: ids?.some(id => id.includes(',')) ? [...ids] : ids?.join(',') }
+  },
   encodeWidgets(widgets, expression) {
     return { q: expression, ...widgetParams(widgets) }
   },
@@ -125,6 +139,7 @@ export function createSearchNavigation(router: Router, codec: SearchCodec = stan
   }
 
   const encodeResults = codec.encodeResults
+  const encodeCompare = codec.encodeCompare
   const encodeColumns = codec.encodeColumns
   function replace(query: LocationQueryRaw) {
     const prior = pending?.base === route.value ? pending : undefined
@@ -139,6 +154,7 @@ export function createSearchNavigation(router: Router, codec: SearchCodec = stan
     },
     replaceResults: encodeResults && ((spec, results, preset) =>
       write(encodeResults(spec, results), spec.expression, false, preset)),
+    replaceCompare: encodeCompare && (ids => replace(encodeCompare(ids))),
     replaceColumns: encodeColumns && (columns => replace(encodeColumns(columns))),
     replaceWidgets(widgets) {
       const prior = pending?.base === route.value ? pending : undefined

@@ -19,7 +19,7 @@ export type SearchRun = Readonly<{
 
 export type SearchClient = Pick<SeqUiServerService,
   'fetchMessages' | 'fetchHistogram' | 'fetchAggregationsChunk'> &
-  Partial<Pick<SeqUiServerService, 'streamExport'>> & LimitsSource
+  Partial<Pick<SeqUiServerService, 'fetchMessageById' | 'streamExport'>> & LimitsSource
 
 export type { ResultView }
 
@@ -50,6 +50,7 @@ export type ActiveSearch = Readonly<Ref<SearchExecution | null>>
 export type SearchPhase = 'idle' | 'loading' | 'ready' | 'empty' | 'error'
 
 export type WidgetConfig = { histogram: boolean; aggregations: AggregationConfig[] }
+export type CompareIds = readonly [string, string]
 export type SearchLocation = {
   // null means the initial screen. An empty string is an executed search.
   expression: string | null
@@ -57,6 +58,7 @@ export type SearchLocation = {
   widgets: WidgetConfig
   results?: ResultLocation
   preset?: TimeRange
+  compare?: CompareIds
   columns?: string[]
 }
 
@@ -65,5 +67,6 @@ export type SearchNavigation = {
   push: (spec: SearchSpec, widgets: WidgetConfig, results?: ResultLocation, preset?: TimeRange) => void
   replaceResults?: (spec: SearchSpec, results: ResultLocation, preset?: TimeRange) => void
   replaceWidgets: (widgets: WidgetConfig) => void
+  replaceCompare?: (ids: CompareIds | undefined) => void
   replaceColumns?: (columns: string[]) => void
 }

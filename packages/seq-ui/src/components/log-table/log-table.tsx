@@ -1,6 +1,7 @@
 import { computed, defineComponent, onMounted, ref, type VNode } from "vue";
 import type { ExtractPublicPropTypes } from "vue";
-import { ChevronDown, ChevronUp } from "lucide-vue-next";
+import { ChevronDown, ChevronUp, Columns2 } from "lucide-vue-next";
+import { Button } from '#seq-ui-kit'
 import { type ColumnDef, type SortingState, type Table } from "@tanstack/vue-table";
 import type { EditToQueryOptions, Log } from '#seq-ui/composables/search'
 import { isAdditionalLogColumn } from '#seq-ui/composables/search/use-log-columns'
@@ -30,6 +31,8 @@ export const logTableProps = {
   whenShowTopValues: prop<(key: string) => void>().optional(),
   whenEditQuery: prop<(edit: EditToQueryOptions) => void>().optional(),
   fieldSearchHref: prop<(key: string, value: string) => string | undefined>().optional(),
+  compareIds: prop<readonly string[]>().optional(),
+  whenCompareToggle: prop<(log: Log) => void>().optional(),
   pinned: prop<string[]>().optional([]),
   renderCell: prop<(key: string, item: Log) => VNode>().optional(),
   renderExpanded: prop<(item: Log, tableApi: Table<Log>) => VNode>().optional(),
@@ -52,6 +55,7 @@ export const LogTable = defineComponent({
     const messageWidth = ref(300)
     const DataGrid = useDataGrid<Log>()
     const DataGridColumnSettings = useDataGridColumnSettings<Log>()
+    const actionsWidth = computed(() => FIXED_WIDTH.ACTIONS + (props.whenCompareToggle ? 32 : 0))
     const fieldQuery = computed(() => props.whenEditQuery && ({
       fields: props.queryFields ?? new Set(props.keywords),
       edit: props.whenEditQuery,
@@ -150,18 +154,39 @@ export const LogTable = defineComponent({
         enableSorting: false,
         enableResizing: false,
         enableHiding: false,
-        minSize: FIXED_WIDTH.ACTIONS,
-        size: FIXED_WIDTH.ACTIONS,
-        maxSize: FIXED_WIDTH.ACTIONS,
+        minSize: actionsWidth.value,
+        size: actionsWidth.value,
+        maxSize: actionsWidth.value,
         cell: ({ column, row }) => {
           const view = props.renderCell?.(column.id, row.original)
           if (view) {
             return view
           }
 
-          return row.getIsExpanded()
+          const expand = row.getIsExpanded()
             ? <ChevronUp class="transition-opacity group-hover:opacity-50 opacity-0"/>
             : <ChevronDown class="transition-opacity group-hover:opacity-50 opacity-0"/>
+          const id = row.original._id
+          if (!props.whenCompareToggle || !id?.trim()) return expand
+          const selected = props.compareIds?.includes(id) ?? false
+          return (
+            <div class="flex items-center gap-1">
+              <span class="inline-flex" onClick={event => event.stopPropagation()}>
+                <Button
+                  {...{ type: 'button', title: selected ? 'Remove from comparison' : 'Add to comparison' }}
+                  size="icon"
+                  class="size-6"
+                  variant={selected ? 'default' : 'ghost'}
+                  aria-label={`Compare ${id}`}
+                  aria-pressed={selected}
+                  whenClick={() => props.whenCompareToggle?.(row.original)}
+                >
+                  <Columns2 aria-hidden="true" />
+                </Button>
+              </span>
+              {expand}
+            </div>
+          )
         }
       }
     ])
@@ -205,7 +230,7 @@ export const LogTable = defineComponent({
 
     onMounted(() => {
       if (wrapperRef.value) {
-        messageWidth.value = wrapperRef.value?.offsetWidth - FIXED_WIDTH.ACTIONS - FIXED_WIDTH.TIME - FIXED_WIDTH.OFFSET
+        messageWidth.value = wrapperRef.value.offsetWidth - actionsWidth.value - FIXED_WIDTH.TIME - FIXED_WIDTH.OFFSET
       }
     })
 
