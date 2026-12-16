@@ -55,3 +55,37 @@ test('a second calculation is validated, saved and reopened as part of one named
   await expect(widget).toContainText('1. count per 10s (service) · api')
   await expect(widget).toContainText('2. count per 1m (host) · api')
 })
+
+test('a saved chart with two server queries repeats with the same layout and no live search', async ({ page }) => {
+  const from = '2026-01-01T08:00:00Z'
+  const layout = { widgetName: 'Latency', widgetId: 'original', width: 8, height: 380 }
+  const calls: string[] = []
+  await page.route('**/fixture-api/seqapi/v1/**', route => {
+    const path = new URL(route.request().url()).pathname.split('/').at(-1)!
+    calls.push(path)
+    if (path === 'start') return route.fulfill({ json: { search_id: id.slice(0, -1) + '2' } })
+    if (path !== 'fetch') return route.fulfill({ json: { fields: [] } })
+    return route.fulfill({ json: {
+      status: 'done', expires_at: '2099-01-02T10:00:00Z', meta: JSON.stringify([layout, layout]),
+      request: {
+        query: 'logs', from, to: '2026-01-01T09:00:00Z', retention: '24h', with_docs: false,
+        aggregations: ['avg', 'max'].map(agg_func => ({ field: 'duration', group_by: 'service', agg_func, interval: '1s' })),
+      },
+      response: { aggregations_ts: [series(from, 1), series(from, 5)] },
+    } })
+  })
+  await page.goto('/seq/delayed-requests/' + id + '?signedIn=1')
+  const widget = page.locator('[data-widget-id]')
+  await expect(widget).toHaveCount(1)
+  await expect(widget).toContainText('Latency')
+  await expect(widget).toContainText('2. max (duration) · api')
+  await page.getByRole('button', { name: 'New delayed request' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: /Edit aggregation/ })).toHaveCount(1)
+  const start = page.waitForRequest('**/async_search/start')
+  await dialog.getByRole('button', { name: 'Start request' }).click()
+  const body = (await start).postDataJSON()
+  expect(body.aggregations.map((item: { agg_func: string }) => item.agg_func)).toEqual(['avg', 'max'])
+  expect(JSON.parse(body.meta)).toMatchObject([layout, layout])
+  expect(calls.filter(method => ['search', 'aggregation_ts'].includes(method))).toEqual([])
+})

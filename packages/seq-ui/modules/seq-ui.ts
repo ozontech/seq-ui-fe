@@ -142,6 +142,18 @@ export default defineNuxtModule<ModuleOptions>({
 					file: resolve('../src/pages/error-groups/details.tsx'),
 					meta,
 				},
+				{
+					name: SEQ_UI_ROUTES.delayedRequests,
+					path: joinPath(options.basePath, 'delayed-requests'),
+					file: resolve('../src/pages/delayed-requests/index-page.ts'),
+					meta,
+				},
+				{
+					name: SEQ_UI_ROUTES.delayedRequest,
+					path: joinPath(options.basePath, 'delayed-requests/:id'),
+					file: resolve('../src/pages/delayed-requests/details-page.ts'),
+					meta,
+				},
 			)
 		})
 

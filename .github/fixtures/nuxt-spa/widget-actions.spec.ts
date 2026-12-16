@@ -67,3 +67,37 @@ test('the aggregation menu confirms removal and cancel or Escape preserves data 
   await expect.poll(() => new URL(page.url()).searchParams.has('ag')).toBe(false)
   expect(requests).toBe(1)
 })
+
+test('a sparse saved composite warns on partial data and uses the saved unit per series', async ({ page }) => {
+  const from = '2026-01-01T10:00:00Z'
+  const layout = { widgetName: 'Service counts', widgetId: 'saved', width: 8, height: 450 }
+  await page.route('**/fixture-api/seqapi/v1/**', route => {
+    if (!route.request().url().endsWith('/fetch')) return route.fulfill({ json: { fields: [] } })
+    return route.fulfill({ json: {
+      status: 'done', expires_at: '2099-01-02T10:00:00Z', meta: JSON.stringify([layout, layout]),
+      request: {
+        query: 'service:api', from, to: '2026-01-01T10:05:00Z', retention: '24h', with_docs: false,
+        aggregations: ['10s', '1m'].map(interval => ({ field: 'host', agg_func: 'count', interval })),
+      },
+      response: {
+        partialResponse: true,
+        aggregations_ts: [[[1, 0], [71, 5], [291, 10]], [[221, 5]]].map(entries => ({
+          data: { result: [{
+            metric: { host: 'api' },
+            values: entries.map(([offset, value]) => ({ timestamp: Date.parse(from) / 1000 + offset, value })),
+          }] },
+        })),
+      },
+    } })
+  })
+  await page.goto('/seq/delayed-requests/7f1dc04e-7b6f-4dc5-8ecc-000000000001?signedIn=1')
+  const widget = page.locator('[data-widget-id]')
+  await expect(widget.getByRole('status')).toContainText('Partial results.')
+  const plot = widget.locator('.u-over')
+  await plot.scrollIntoViewIfNeeded()
+  for (const [second, unit] of [[71, '10s'], [221, 'm']] as const) {
+    const { width, height } = (await plot.boundingBox())!
+    await plot.hover({ position: { x: width * second / 300, y: height / 2 } })
+    await expect(page.getByText('value: 5 (cnt/' + unit + ')', { exact: true })).toBeVisible()
+  }
+})

@@ -1,10 +1,13 @@
 import { defineNuxtPlugin } from '#app'
 import axios from 'axios'
-import { configureSeqUi } from '#seq-ui/adapters'
+import { configureSeqUi, useSeqUi } from '#seq-ui/adapters'
 
 export default defineNuxtPlugin({
   dependsOn: ['seq-ui'],
   setup() {
+    if (new URLSearchParams(location.search).get('signedIn') === '1') {
+      useSeqUi().auth.user.value = { name: 'tester' }
+    }
     configureSeqUi({
       config: { apiUrl: '/fixture-api' },
       http: (Service, baseURL) => {

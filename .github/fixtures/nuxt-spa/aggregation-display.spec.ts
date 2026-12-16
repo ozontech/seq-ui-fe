@@ -14,6 +14,30 @@ async function download(page: Page, format: 'CSV' | 'JSON') {
   return readFile(await file.path(), 'utf8')
 }
 
+test('saved table downloads CSV without saved documents or live queries', async ({ page }) => {
+  const calls: string[] = []
+  await page.route(api, route => {
+    const path = new URL(route.request().url()).pathname.split('/').at(-1)!
+    if (route.request().method() === 'POST') calls.push(path)
+    if (path !== 'fetch') return route.fulfill({ json: { fields: [] } })
+    return route.fulfill({ json: {
+      status: 'done', progress: 1, disk_usage: '2048',
+      started_at: '2026-01-01T10:00:00Z', expires_at: '2099-01-02T10:00:00Z',
+      request: {
+        query: 'level:error', from: '2026-01-01T08:00:00Z', to: '2026-01-01T09:00:00Z',
+        retention: 'seconds:86400', with_docs: false, size: 0,
+        aggregations: [{ agg_func: 'count', field: 'service' }],
+      },
+      meta: JSON.stringify([{ fn: 'count', field: 'service', showType: 'table' }]),
+      response: { total: '12', events: [], aggregations: [{ buckets: [{ key: 'a,"b"\nc', value: 12 }] }] },
+    } })
+  })
+  await page.goto('/seq/delayed-requests/7f1dc04e-7b6f-4dc5-8ecc-000000000001?signedIn=1')
+  await expect(page.getByText('Documents were not saved for this request.')).toBeVisible()
+  expect(await download(page, 'CSV')).toBe('service,value\r\n"a,""b""\nc",12')
+  expect(calls).toEqual(['fetch'])
+})
+
 async function widgetData(page: Page, seriesCount = 2) {
   const calls: string[] = []
   await page.route(api, route => {

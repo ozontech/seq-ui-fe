@@ -112,3 +112,40 @@ test('selected zone is consistent and each comparison cell copies the original v
   }
   await expect(dialog.getByRole('button', { name: 'Copy empty from second log' })).toHaveCount(0)
 })
+
+test('a saved row opens independent refined requests without live or background execution', async ({ page }) => {
+  const calls: string[] = []
+  page.on('request', r => {
+    if (r.method() === 'POST') calls.push(new URL(r.url()).pathname.split('/').pop()!)
+  })
+  await page.route('**/async_search/fetch', route => route.fulfill({ json: {
+    status: 'done', progress: 1, disk_usage: '12', started_at: from, expires_at: '2099-01-01T00:00:00Z',
+    request: { query: 'a OR b', from, to, size: 42, retention: '48h', with_docs: true },
+    response: { events: [event], total: '1' },
+  } }))
+  await page.goto('/seq/delayed-requests/7f1dc04e-7b6f-4dc5-8ecc-000000000001?signedIn=1')
+  await page.getByText('First event', { exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Add timestamp to query' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add payload to query' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Copy payload value' })).toBeAttached()
+  const dialog = page.getByRole('dialog', { name: 'New delayed request' })
+  await page.getByRole('button', { name: 'Exclude detail from query' }).click()
+  await expect(dialog.locator('.cm-content')).toHaveText('(a OR b) AND NOT ' + controlClause)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  for (const [action, prefix] of [['Add service to query', ''], ['Exclude service from query', 'NOT ']]) {
+    await page.getByRole('button', { name: action }).click()
+    await expect(dialog.locator('.cm-content')).toHaveText('(a OR b) AND ' + prefix + 'service:"api \\"west\\""')
+    await expect(dialog.getByLabel('Retention (days)')).toHaveValue('2')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'Actions for service', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Show top values' }).click()
+  await expect(dialog.locator('.cm-content')).toHaveText('a OR b')
+  await expect(dialog.getByText('count (service)', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('First event', { exact: true }).first()).toBeVisible()
+  expect(calls).toEqual(['fetch'])
+})

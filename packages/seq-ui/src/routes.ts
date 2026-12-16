@@ -64,4 +64,14 @@ export const createSeqUiRoutes = (basePath = '/'): RouteRecordRaw[] => [
 		name: SEQ_UI_ROUTES.errorGroup,
 		component: () => import('./pages/error-groups/details'),
 	},
+	{
+		path: joinPath(basePath, 'delayed-requests'),
+		name: SEQ_UI_ROUTES.delayedRequests,
+		component: () => import('./pages/delayed-requests/index-page'),
+	},
+	{
+		path: joinPath(basePath, 'delayed-requests/:id'),
+		name: SEQ_UI_ROUTES.delayedRequest,
+		component: () => import('./pages/delayed-requests/details-page'),
+	},
 ]
