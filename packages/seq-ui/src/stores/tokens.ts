@@ -6,27 +6,22 @@ import { getApi } from '#seq-ui/api/client'
 
 export const useTokensStore = defineStore('seq-ui/tokens', () => {
 	const keywords = ref<Keyword[]>([])
-	const textFieldsMap = ref<TextFieldsMap>({})
+	const textFieldsMap = ref<TextFieldsMap>(Object.create(null))
 
 	const isFieldIndexed = (field: string | null): field is string => {
 		return Boolean(field && textFieldsMap.value[field])
 	}
 
 	const setKeywords = (newKeywords: Keyword[]) => {
-		const sortedKeywords = newKeywords.filter((keyword) => keyword.type !== 'unknown').sort((a, b) => a.name!.localeCompare(b.name!))
+		const sortedKeywords = newKeywords.filter(({ name, type }) => name && type !== 'unknown').sort((a, b) => a.name!.localeCompare(b.name!))
 
+		// Field names can include __proto__ and constructor.
+		const indexed: TextFieldsMap = Object.create(null)
+		for (const { name, type } of sortedKeywords) {
+			if (name && (type === 'text' || type === 'keyword')) indexed[name] = type
+		}
 		keywords.value = sortedKeywords
-		textFieldsMap.value = sortedKeywords.reduce<TextFieldsMap>((acc, {
-			name = '',
-			type = '',
-		}) => {
-			return type !== 'text' && type !== 'keyword'
-				? acc
-				: {
-					...acc,
-					[name]: type,
-				}
-		}, {})
+		textFieldsMap.value = indexed
 	}
 
 	const fetchKeywords = async () => {
