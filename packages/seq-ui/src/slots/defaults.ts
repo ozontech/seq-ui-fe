@@ -7,6 +7,7 @@ export const SLOT_NAMES = [
 	'AggregationDrawer',
 	'LogPagination',
 	'LogTable',
+	'LogExport',
 	'LogView',
 ] as const
 

@@ -1,6 +1,6 @@
 import { defineComponent } from "vue";
 import type { ExtractPublicPropTypes } from "vue";
-import { Play } from "lucide-vue-next";
+import { Download, Play } from "lucide-vue-next";
 import { prop } from "#seq-ui/lib/prop-types";
 
 import { Button } from "#seq-ui-kit";
@@ -21,6 +21,7 @@ export const logControlsProps = {
   fields: prop<string[]>().required(),
   functions: prop<SeqapiV1AggregationFuncDto[]>().required(),
   whenExpressionChange: prop<(expression: string) => void>().required(),
+  whenExport: prop<() => void>().optional(),
   whenSubmit: prop<(value: string) => void>().required(),
 }
 
@@ -63,6 +64,9 @@ export const LogControls = defineComponent({
           fields={props.fields}
           functions={props.functions}
         />
+        {props.whenExport && (
+          <Button variant="outline" whenClick={props.whenExport}><Download aria-hidden="true" /> Export logs</Button>
+        )}
       </div>
     )
 

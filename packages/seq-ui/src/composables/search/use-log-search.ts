@@ -18,6 +18,7 @@ import { useInterval } from '../use-interval'
 import { useHistogram } from '../use-histogram'
 import { parseRange, resolveRange, toDuration, toRange, type TimeRange } from './range'
 import { useLogColumns } from './use-log-columns'
+import { useLogExport } from './use-log-export'
 import { useLogResults } from './use-log-results'
 import type { ResultLocation, SearchClient, SearchExecution, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
 
@@ -49,6 +50,7 @@ export function useLogSearch({
   const columns = useLogColumns(columnStorageKey, navigation)
   const applied = shallowRef<SearchSpec | null>(null)
   const active = shallowRef<SearchExecution | null>(null)
+  const logExport = useLogExport(active, columns.selected)
   const run = computed(() => active.value?.run ?? null)
   const histogram = useHistogram(active)
   const aggregations = useAggregations(active)
@@ -280,7 +282,7 @@ export function useLogSearch({
   }
 
   return {
-    keywords, functions, pinned, columns, interval, widgets, results,
+    keywords, functions, pinned, columns, logExport, interval, widgets, results,
     draft: computed(() => draft.value),
     applied: computed(() => applied.value),
     hasFixedWindow: computed(() => !!preset.value && results.pagination.view.value.mode === 'scroll'),

@@ -4,6 +4,7 @@ import { Search, X } from 'lucide-vue-next'
 import { Button } from '#seq-ui-kit'
 import LogPagination from '#seq-ui-slots/LogPagination'
 import LogTable from '#seq-ui-slots/LogTable'
+import LogExport from '#seq-ui-slots/LogExport'
 import SearchControls from '#seq-ui-slots/SearchControls'
 import type { LogSearch } from '#seq-ui/composables/search'
 import { prop } from '#seq-ui/lib/prop-types'
@@ -119,7 +120,9 @@ export const MessagesLayout = defineComponent({
           expression={logs.draft.value}
           whenExpressionChange={logs.setQuery}
           whenSubmit={logs.submitSearch}
+          whenExport={logs.logExport.available.value ? logs.logExport.open : undefined}
         />
+        <LogExport state={logs.logExport} fields={logs.keywords.value} />
         {renderContent()}
       </div>
     )

@@ -15,4 +15,5 @@ export type { AggregationItemProps as AggregationWidgetProps } from '#seq-ui/com
 export type { AggregationDrawerProps } from '#seq-ui/components/aggregation-drawer/aggregation-drawer'
 export type { LogPaginationProps } from '#seq-ui/components/log-pagination'
 export type { LogTableProps } from '#seq-ui/components/log-table/log-table'
+export type { LogExportProps } from '#seq-ui/components/log-export'
 export type { LogViewProps } from '#seq-ui/components/log-view/log-view'
