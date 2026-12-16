@@ -2,6 +2,7 @@ import type { Router, RouteLocationRaw, RouteRecordRaw } from 'vue-router'
 
 export const SEQ_UI_ROUTES = {
 	search: 'seq-ui-search',
+	admin: 'seq-ui-admin',
 	log: 'seq-ui-log',
 	errorGroups: 'seq-ui-error-groups-index',
 	errorGroupsTop: 'seq-ui-error-groups-top',
@@ -63,6 +64,11 @@ export const createSeqUiRoutes = (basePath = '/'): RouteRecordRaw[] => [
 		path: joinPath(basePath, 'error-groups/:id'),
 		name: SEQ_UI_ROUTES.errorGroup,
 		component: () => import('./pages/error-groups/details'),
+	},
+	{
+		path: joinPath(basePath, 'admin'),
+		name: SEQ_UI_ROUTES.admin,
+		component: () => import('./pages/mass-export/index'),
 	},
 	{
 		path: joinPath(basePath, 'delayed-requests'),

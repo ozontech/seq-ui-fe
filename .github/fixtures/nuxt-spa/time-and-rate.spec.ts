@@ -98,3 +98,11 @@ test('count rate is validated and changing only the rate reloads the chart and u
   expect(calls[1].postDataJSON().aggregations[0].target_bucket_rate).toBe('2m')
   await expect.poll(() => JSON.parse(new URL(page.url()).searchParams.get('ag')!).bucketRate).toBe('2m')
 })
+
+test('the search page links to mass exports only with the host permission', async ({ page }) => {
+  await page.goto('/seq?signedIn=1')
+  await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Mass exports' })).toHaveCount(0)
+  await page.goto('/seq?signedIn=1&admin=1')
+  await expect(page.getByRole('link', { name: 'Mass exports' })).toHaveAttribute('href', '/seq/admin')
+})

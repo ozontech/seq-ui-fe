@@ -143,6 +143,12 @@ export default defineNuxtModule<ModuleOptions>({
 					meta,
 				},
 				{
+					name: SEQ_UI_ROUTES.admin,
+					path: joinPath(options.basePath, 'admin'),
+					file: resolve('../src/pages/mass-export/index.tsx'),
+					meta,
+				},
+				{
 					name: SEQ_UI_ROUTES.delayedRequests,
 					path: joinPath(options.basePath, 'delayed-requests'),
 					file: resolve('../src/pages/delayed-requests/index-page.ts'),

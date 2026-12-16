@@ -1,4 +1,5 @@
 import { defineNuxtPlugin } from '#app'
+import { ref } from 'vue'
 import axios from 'axios'
 import { configureSeqUi, useSeqUi } from '#seq-ui/adapters'
 
@@ -9,6 +10,10 @@ export default defineNuxtPlugin({
       useSeqUi().auth.user.value = { name: 'tester' }
     }
     configureSeqUi({
+      auth: {
+        user: useSeqUi().auth.user,
+        canManageMassExport: ref(new URLSearchParams(location.search).get('admin') === '1'),
+      },
       config: { apiUrl: '/fixture-api' },
       http: (Service, baseURL) => {
         const http = axios.create({ baseURL, headers: { 'X-Seq-Fixture': 'host' } })
