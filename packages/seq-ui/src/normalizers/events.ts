@@ -3,61 +3,53 @@ import type { Message } from '#seq-ui/types/messages'
 
 type Event = SeqapiV1EventDto
 
-export const normalizeJson = (json?: Record<string, string>) => {
-  if (!json) {
-    return undefined
-  }
-  const result = Object.fromEntries(Object.entries(json).map(([key, value]) => {
-    const result = [key, '']
+// A host can supply rawTime as the original timestamp for a formatted row.
+// A field from event.data belongs to the user instead. A symbol survives a
+// row spread without becoming a table column or appearing in copied JSON.
+const userRawTime = Symbol('event.data.rawTime')
+
+function fieldValue(value: unknown): unknown {
+  // The HTTP API uses map[string]string. Hosts may also pass typed scalars.
+  if (typeof value !== 'string') return value
+  if (value === 'true') return true
+  if (value === 'false') return false
+  // Only unwrap JSON strings, once. Keep serialized arrays, objects and
+  // numbers verbatim: parsing and re-encoding them can silently round IDs.
+  if (value.startsWith('"') && value.endsWith('"')) {
     try {
-      if (!isNaN(Number(value[0]))) {
-        return [key, value]
-      }
-      const parsed = JSON.parse(value)
-
-      let tempResult = parsed
-      if (typeof parsed === 'object') {
-        tempResult = JSON.stringify(parsed)
-      }
-      result[1] = tempResult
+      return JSON.parse(value)
     } catch {
-      result[1] = value
+      return value
     }
-    return result
-  }))
-  return result
+  }
+  return value
 }
 
-export const normalizeEvent = (event: Event) => ({
-  ...event,
-  data: normalizeJson(event.data),
-})
+export function normalizeJson(data?: Event['data']): Record<string, unknown> | undefined {
+  if (data) return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, fieldValue(value)]))
+}
 
-export const normalizeMessage = (event: Event): Message => {
-  const timestamp = (event.time || event.data?.time)!
-
-  let zonedTime
-  try {
-    zonedTime = timestamp + (timestamp.endsWith('Z') ? '' : 'Z')
-  } catch {
-    const error = `Incorrect timestamp "${timestamp}" for event "${event.id}"`
-    console.error(error)
-    throw (error)
-  }
+export function normalizeMessage(event: Event): Message {
+  const data = normalizeJson(event.data) ?? {}
+  const time = event.time || data.time
+  if (typeof time !== 'string' || !time) throw new Error('Invalid event timestamp.')
+  // Preserve all fractional digits and explicit offsets in RFC 3339 times.
+  const timestamp = /(?:Z|[+-]\d\d:?\d\d)$/i.test(time) ? time : time + 'Z'
+  if (!Number.isFinite(Date.parse(timestamp))) throw new Error('Invalid event timestamp.')
   return {
-    ...event.data,
-    message: event.data?.message || '',
-    _id: event.id || '',
-    timestamp: zonedTime,
+    ...data,
+    ...(Object.hasOwn(data, 'rawTime') ? { [userRawTime]: true } : {}),
+    message: String(data.message ?? ''),
+    _id: event.id ?? '',
+    timestamp,
   }
 }
 
-export const denormalizeMessage = (event: Record<string, unknown> | ReturnType<typeof normalizeMessage>) => {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { _id, timestamp, rawTime, ...rest } = event
-  return ({
+export function denormalizeMessage(event: Record<string, unknown> & { [userRawTime]?: boolean }) {
+  const { _id, timestamp, rawTime, [userRawTime]: fromData, ...rest } = event
+  return {
     ...rest,
-    id: _id,
-    timestamp: rawTime,
-  })
+    ...(Object.hasOwn(rest, 'id') ? { _id } : { id: _id }),
+    ...(fromData ? { rawTime, timestamp } : { timestamp: rawTime ?? timestamp }),
+  }
 }
