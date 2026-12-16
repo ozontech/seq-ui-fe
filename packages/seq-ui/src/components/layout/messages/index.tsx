@@ -1,11 +1,13 @@
 import { RequestError } from '#seq-ui/components/request-error'
-import { defineComponent, ref, watch } from 'vue'
+import { computed, defineComponent, ref, watch } from 'vue'
 import { Search, X } from 'lucide-vue-next'
 import { useFieldSearch } from '#seq-ui/composables/use-field-search'
 import { Button } from '#seq-ui-kit'
 import LogPagination from '#seq-ui-slots/LogPagination'
 import LogTable from '#seq-ui-slots/LogTable'
 import LogExport from '#seq-ui-slots/LogExport'
+import DelayedStart from '#seq-ui-slots/DelayedStart'
+import { useDelayedDialog } from '#seq-ui/composables/delayed/dialog'
 import LogCompare from '#seq-ui-slots/LogCompare'
 import SearchControls from '#seq-ui-slots/SearchControls'
 import type { LogSearch } from '#seq-ui/composables/search'
@@ -19,6 +21,18 @@ export const MessagesLayout = defineComponent({
     const logs = props.search
     const fieldSearchHref = useFieldSearch(() => logs.run.value)
     const { results } = logs
+    const { state: delayed, enabled } = useDelayedDialog()
+    const canDelay = computed(() => logs.canDelay.value && enabled.value)
+    const openDelayed = () => {
+      if (canDelay.value) delayed.open(logs.delayedInput())
+    }
+    watch([logs.run, canDelay], delayed.close)
+
+    function delayedAction() {
+      return canDelay.value && (
+        <Button size="sm" variant="outline" whenClick={openDelayed}>Run in background</Button>
+      )
+    }
     const pagination = results.pagination
     const panel = ref<HTMLElement>()
     watch(pagination.displayedPage, (page, previous) => {
@@ -64,6 +78,9 @@ export const MessagesLayout = defineComponent({
             interval={logs.interval}
             whenEditQuery={logs.editQuery}
           />
+          {(logs.histogram.error.value || logs.aggregations.hasErrors.value) && canDelay.value && (
+            <div class="flex flex-wrap items-center gap-2 text-sm">A widget failed to load. {delayedAction()}</div>
+          )}
           <div ref={panel}>
             <LogPagination
               view={pagination.view.value}
@@ -103,6 +120,7 @@ export const MessagesLayout = defineComponent({
           {results.warning.value && !pagination.pageError.value && !pagination.isChangingPage.value && (
             <div class="flex items-center gap-3">
               <span role="status">{results.warning.value}</span>
+              {delayedAction()}
               {!results.loadMoreError.value && (
                 <Button variant="secondary" disabled={results.isLoadingMore.value} whenClick={results.retry}>Retry</Button>
               )}
@@ -111,6 +129,7 @@ export const MessagesLayout = defineComponent({
           {results.isLoadingMore.value && <div role="status">Loading more logs…</div>}
           {error && (
             <RequestError message={error}>
+              {delayedAction()}
               <Button variant="secondary" whenClick={results.retry}>Retry</Button>
             </RequestError>
           )}
@@ -130,7 +149,9 @@ export const MessagesLayout = defineComponent({
           whenExpressionChange={logs.setQuery}
           whenSubmit={logs.submitSearch}
           whenExport={logs.logExport.available.value ? logs.logExport.open : undefined}
+          whenDelay={canDelay.value ? openDelayed : undefined}
         />
+        {canDelay.value && <DelayedStart state={delayed} />}
         <LogExport state={logs.logExport} fields={logs.keywords.value} />
         <LogCompare compare={logs.compare} />
         {renderContent()}

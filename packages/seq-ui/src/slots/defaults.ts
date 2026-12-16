@@ -9,6 +9,7 @@ export const SLOT_NAMES = [
 	'LogTable',
 	'LogCompare',
 	'LogExport',
+	'DelayedStart',
 	'LogView',
 ] as const
 

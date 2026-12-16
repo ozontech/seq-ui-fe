@@ -20,6 +20,7 @@ import { parseRange, resolveRange, toDuration, toRange, type TimeRange } from '.
 import { useLogColumns } from './use-log-columns'
 import { useLogCompare } from './use-log-compare'
 import { useLogExport } from './use-log-export'
+import type { DelayedInput } from '../delayed/start'
 import { useLogResults } from './use-log-results'
 import type { ResultLocation, SearchClient, SearchExecution, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
 
@@ -80,6 +81,20 @@ export function useLogSearch({
     histogram: histogram.visible.value,
     aggregations: aggregations.controls.aggregations.value,
   }))
+
+  // All entry points share one snapshot. A draft can seed the dialog only
+  // before the first run, never while a different result is on screen.
+  function delayedInput(): DelayedInput {
+    const current = run.value
+    return {
+      query: current?.requestQuery ?? draft.value,
+      ...interval.toDates(),
+      widgets: widgets.value,
+    }
+  }
+
+  const canDelay = computed(() => toValue(contextKey) !== null &&
+    !!useSeqUi().auth.user.value?.name && (active.value?.client ?? getClient()) === getApi().seqUiServer)
 
   function setQuery(value: string) {
     draft.value = value
@@ -303,6 +318,7 @@ export function useLogSearch({
 
   return {
     keywords, topValueFields, functions, pinned, columns, compare, logExport, interval, widgets, results,
+    canDelay, delayedInput,
     draft: computed(() => draft.value),
     applied: computed(() => applied.value),
     hasFixedWindow: computed(() => !!preset.value && results.pagination.view.value.mode === 'scroll'),

@@ -1,6 +1,8 @@
 import { defineComponent } from "vue";
 import type { ExtractPublicPropTypes } from "vue";
-import { Download, Play } from "lucide-vue-next";
+import { RouterLink, useRouter } from 'vue-router'
+import { SEQ_UI_ROUTES } from '#seq-ui/routes'
+import { Clock, Download, Play } from "lucide-vue-next";
 import { prop } from "#seq-ui/lib/prop-types";
 
 import { Button } from "#seq-ui-kit";
@@ -22,6 +24,7 @@ export const logControlsProps = {
   functions: prop<SeqapiV1AggregationFuncDto[]>().required(),
   whenExpressionChange: prop<(expression: string) => void>().required(),
   whenExport: prop<() => void>().optional(),
+  whenDelay: prop<() => void>().optional(),
   whenSubmit: prop<(value: string) => void>().required(),
 }
 
@@ -31,6 +34,7 @@ export const LogControls = defineComponent({
   name: 'LogControls',
   props: logControlsProps,
   setup(props) {
+    const router = useRouter()
     const renderExpressionInput = () => (
       <ExpressionInput
         placeholder="message:error"
@@ -53,6 +57,11 @@ export const LogControls = defineComponent({
         >
           <Play size={16} /> Search
         </Button>
+        {props.whenDelay && (
+          <Button variant="outline" whenClick={props.whenDelay}>
+            <Clock aria-hidden="true" /> Run in background
+          </Button>
+        )}
       </div>
     )
 
@@ -66,6 +75,13 @@ export const LogControls = defineComponent({
         />
         {props.whenExport && (
           <Button variant="outline" whenClick={props.whenExport}><Download aria-hidden="true" /> Export logs</Button>
+        )}
+        {props.whenDelay && router.hasRoute(SEQ_UI_ROUTES.delayedRequests) && (
+          <Button asChild variant="ghost">
+            <RouterLink to={{ name: SEQ_UI_ROUTES.delayedRequests, query: { env: router.currentRoute.value.query.env } }}>
+              Delayed requests
+            </RouterLink>
+          </Button>
         )}
       </div>
     )
