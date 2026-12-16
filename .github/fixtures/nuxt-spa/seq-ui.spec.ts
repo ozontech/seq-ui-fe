@@ -48,6 +48,27 @@ test('search expands a log and opens its permalink under the host prefix', async
   await expect(await popup).toHaveURL(/\/seq\/logs\/event-1$/)
 })
 
+test('surrounding logs constrain both OR branches in the submitted search', async ({ page, context }) => {
+  const searches: Request[] = []
+  await context.route('**/seqapi/v1/search', route => {
+    searches.push(route.request())
+    const row = { ...event, data: { ...event.data, service: 'api', level: '3' } }
+    return route.fulfill({ json: { events: [row], total: '1' } })
+  })
+  await page.goto('/seq?q=level:3%20OR%20level:4&env=test')
+  await page.getByText('Fixture log', { exact: true }).click()
+  await page.getByText('Show surrounding messages', { exact: true }).click()
+  const popup = page.waitForEvent('popup')
+  await page.getByText('5 seconds', { exact: true }).click()
+  const logs = await popup
+  await expect(logs.getByText('Fixture log', { exact: true })).toBeVisible()
+  expect(searches).toHaveLength(2)
+  expect(searches[1].postDataJSON()).toMatchObject({
+    query: '(level:3 OR level:4) AND service:"api"',
+    from: '2026-01-01T09:59:55.000Z', to: '2026-01-01T10:00:05.000Z',
+  })
+})
+
 test('surrounding a log without a service executes an empty query under the host prefix', async ({ page }) => {
   await page.goto('/seq/logs/event-1?env=test&page=8&order=asc')
   await page.getByText('Show surrounding messages', { exact: true }).click()
