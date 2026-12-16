@@ -40,6 +40,24 @@ export type SavedExportRequest = ExportOptions & { search_id: string }
 export type ResponseType<T> = {
   data?: T
   error: Error | string | null
+  warning?: string
+}
+
+// The generated aggregation_ts DTO still declares a string. Current servers
+// send the same structured error as aggregation, even on success.
+function aggregationStatus({ error, partialResponse }: {
+  error?: string | { code?: string; message?: string }
+  partialResponse?: boolean
+}) {
+  const code = typeof error === 'string' ? error : error?.code
+  const message = typeof error === 'string' ? undefined : error?.message?.trim()
+  if (code === SeqapiV1ErrorCodeDto.AecPartialResponse || partialResponse) {
+    return { error: null, warning: message ? `Partial results. ${message}` : 'Partial results. Some data is missing.' }
+  }
+  if (code === SeqapiV1ErrorCodeDto.AecNo || (!message && (!code || code === 'ERROR_CODE_UNSPECIFIED'))) {
+    return { error: null }
+  }
+  return { error: message || code || 'Could not load aggregation.' }
 }
 
 function widgetError(error?: SeqapiV1ErrorDto) {
@@ -246,18 +264,19 @@ export class SeqUiServerService extends Api {
     try {
       if (timeseries) {
         const { data } = await this.seqapiV1GetAggregationTs(body, { signal })
-        if (data.error) return { error: data.error }
+        const status = aggregationStatus(data)
+        if (status.error) return status
         return {
+          ...status,
           data: data.aggregations?.map(item => item && normalizeAggregationTS(item.data?.result)) ?? [],
-          error: null,
         }
       }
       const { data } = await this.seqapiV1GetAggregation(body, { signal })
-      const failure = widgetError(data.error)
-      if (failure && !data.partialResponse) return { error: failure }
+      const status = aggregationStatus(data)
+      if (status.error) return status
       return {
+        ...status,
         data: data.aggregations?.map(item => item && normalizeAggregation(item.buckets)) ?? [],
-        error: null,
       }
     } catch (error) {
       if (signal?.aborted || axios.isCancel(error)) return null
