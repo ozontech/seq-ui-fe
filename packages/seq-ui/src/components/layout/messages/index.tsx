@@ -1,6 +1,7 @@
 import { RequestError } from '#seq-ui/components/request-error'
 import { defineComponent, ref, watch } from 'vue'
 import { Search, X } from 'lucide-vue-next'
+import { useFieldSearch } from '#seq-ui/composables/use-field-search'
 import { Button } from '#seq-ui-kit'
 import LogPagination from '#seq-ui-slots/LogPagination'
 import LogTable from '#seq-ui-slots/LogTable'
@@ -15,6 +16,7 @@ export const MessagesLayout = defineComponent({
   props: { search: prop<LogSearch>().required() },
   setup(props) {
     const logs = props.search
+    const fieldSearchHref = useFieldSearch(() => logs.run.value)
     const { results } = logs
     const pagination = results.pagination
     const panel = ref<HTMLElement>()
@@ -88,7 +90,11 @@ export const MessagesLayout = defineComponent({
               pinned={logs.pinned.value}
               selectedColumns={logs.columns.selected.value}
               whenColumnsChange={logs.columns.set}
+              whenMoveColumnToStart={logs.columns.moveToStart}
+              topValueFields={logs.topValueFields.value}
+              whenShowTopValues={logs.aggregations.showTopValues}
               whenEditQuery={logs.editQuery}
+              fieldSearchHref={fieldSearchHref}
             />
           )}
           {results.warning.value && !pagination.pageError.value && !pagination.isChangingPage.value && (

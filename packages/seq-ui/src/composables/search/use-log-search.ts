@@ -40,9 +40,10 @@ export function useLogSearch({
   columnStorageKey,
   now = Date.now,
 }: LogSearchOptions = {}) {
-  const { keywords: keywordList } = storeToRefs(useTokensStore())
+  const { keywords: keywordList, textFieldsMap } = storeToRefs(useTokensStore())
   const { pinned } = storeToRefs(useProfileStore())
   const keywords = computed(() => keywordList.value.map(({ name }) => name || ''))
+  const topValueFields = computed<ReadonlySet<string>>(() => new Set(Object.keys(textFieldsMap.value)))
   const functions = Object.values(SeqapiV1AggregationFuncDto)
 
   const draft = ref('')
@@ -286,7 +287,7 @@ export function useLogSearch({
   }
 
   return {
-    keywords, functions, pinned, columns, logExport, interval, widgets, results,
+    keywords, topValueFields, functions, pinned, columns, logExport, interval, widgets, results,
     draft: computed(() => draft.value),
     applied: computed(() => applied.value),
     hasFixedWindow: computed(() => !!preset.value && results.pagination.view.value.mode === 'scroll'),

@@ -1,13 +1,16 @@
 import { defineComponent } from "vue";
 import type { Log } from "#seq-ui/types/messages";
 import { prop } from "#seq-ui/lib/prop-types";
-import { LogField } from "#seq-ui/components/log-field";
+import { LogField, LogFieldLabel, type LogFieldActions } from "#seq-ui/components/log-field";
+import type { LogFieldQuery } from "#seq-ui/components/log-field/query";
 import { keys } from "ramda";
 
 export const LogViewFields = defineComponent({
   name: 'LogViewFields',
   props: {
     log: prop<Log>().required(),
+    fieldQuery: prop<LogFieldQuery>().optional(),
+    fieldActions: prop<LogFieldActions>().optional(),
   },
   setup(props) {
     return () => (
@@ -15,10 +18,11 @@ export const LogViewFields = defineComponent({
         {
           keys(props.log).map((field) => (
             <div key={field} class="grid grid-cols-[200px_1fr]">
-              <span>{field}:</span>
+              <LogFieldLabel name={field} actions={props.fieldActions}>{field}:</LogFieldLabel>
               <LogField
                 log={props.log}
                 name={field}
+                fieldQuery={props.fieldQuery}
               />
             </div>
           ))

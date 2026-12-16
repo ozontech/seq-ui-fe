@@ -163,6 +163,10 @@ export const useAggregations = (active: ActiveSearch) => {
     return load([entry], limit.value)
   }
 
+  function showTopValues(field: string) {
+    return pushAggregation({ field, fn: SeqapiV1AggregationFuncDto.AfCount })
+  }
+
   function updateAggregation({ index, ...patch }: Aggregation & { index: number }) {
     const previous = entries.value[index]
     if (!previous) return
@@ -192,7 +196,7 @@ export const useAggregations = (active: ActiveSearch) => {
     aggregations, filteredAggregations: aggregations, widgets, aggregationsData, aggregationFns,
     error, hasErrors, limit, setLimit, aggregationEditIndex, setAggregationEditIndex,
     setAggregations: (list: AggregationConfig[]) => setAggregations(list), changeOrder, move, creating, createAggregation, addAggregation: pushAggregation,
-    updateAggregation, deleteAggregation, pushAggregation, saveAggregation,
+    updateAggregation, deleteAggregation, pushAggregation, showTopValues, saveAggregation,
     clearAggregations: () => setAggregations([]), fetchAggregations,
     refresh, preview, previewAggregation, clearPreview, enabled,
   }

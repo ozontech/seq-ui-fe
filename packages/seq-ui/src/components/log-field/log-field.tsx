@@ -1,11 +1,12 @@
 import { Copy } from "lucide-vue-next";
-import { is } from "ramda";
 import { computed, defineComponent } from "vue";
 import type { Log } from "#seq-ui/types/messages";
 import { prop } from "#seq-ui/lib/prop-types";
 import { copyToClipboard } from "#seq-ui/helpers/clipboard";
 import { useSeqUi } from "#seq-ui/adapters";
 import LogFieldValue from "#seq-ui-slots/LogFieldValue";
+import type { LogFieldQuery } from './query'
+import { QueryValueActions } from './query-value-actions'
 
 import styles from './log-field.module.css'
 
@@ -14,6 +15,7 @@ export const LogField = defineComponent({
   props: {
     name: prop<keyof Log>().required(),
     log: prop<Log>().required(),
+    fieldQuery: prop<LogFieldQuery>().optional(),
   },
   setup(props) {
     const fieldValue = computed(() => props.log[props.name])
@@ -26,13 +28,12 @@ export const LogField = defineComponent({
     const renderCopyButton = () => {
       const value = fieldValue.value
 
-      if (value && is(String, value)) {
+      if (value === null || typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') {
         return (
-          <Copy
-            size={14}
-            class={styles.copy}
-            onClick={() => handleCopy(value)}
-          />
+          <button type="button" class={[styles.copy, 'focus-visible:opacity-100']}
+            aria-label={`Copy ${String(props.name)} value`} onClick={() => handleCopy(String(value))}>
+            <Copy size={14} aria-hidden="true" />
+          </button>
         )
       }
     }
@@ -41,6 +42,15 @@ export const LogField = defineComponent({
       <div class={styles.field}>
         <LogFieldValue name={props.name} log={props.log}/>
         { renderCopyButton() }
+        {props.fieldQuery && (
+          <QueryValueActions
+            field={props.name}
+            fields={props.fieldQuery.fields}
+            value={fieldValue.value}
+            whenEditQuery={props.fieldQuery.edit}
+            searchHref={props.fieldQuery.searchHref}
+          />
+        )}
       </div>
     )
   }

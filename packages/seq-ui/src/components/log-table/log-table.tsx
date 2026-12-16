@@ -3,6 +3,8 @@ import type { ExtractPublicPropTypes } from "vue";
 import { ChevronDown, ChevronUp } from "lucide-vue-next";
 import { type ColumnDef, type SortingState, type Table } from "@tanstack/vue-table";
 import type { EditToQueryOptions, Log } from '#seq-ui/composables/search'
+import { isAdditionalLogColumn } from '#seq-ui/composables/search/use-log-columns'
+import type { LogFieldActions } from '#seq-ui/components/log-field/actions'
 import { prop } from "#seq-ui/lib/prop-types";
 import { formatLogTime } from '#seq-ui/helpers/timezones'
 import { useTimezoneStore } from '#seq-ui/stores/timezone'
@@ -22,7 +24,12 @@ export const logTableProps = {
   query: prop<string>().optional(),
   selectedColumns: prop<string[]>().optional(),
   whenColumnsChange: prop<(names: string[]) => void>().optional(),
+  whenMoveColumnToStart: prop<(name: string) => void>().optional(),
+  topValueFields: prop<ReadonlySet<string>>().optional(),
+  queryFields: prop<ReadonlySet<string>>().optional(),
+  whenShowTopValues: prop<(key: string) => void>().optional(),
   whenEditQuery: prop<(edit: EditToQueryOptions) => void>().optional(),
+  fieldSearchHref: prop<(key: string, value: string) => string | undefined>().optional(),
   pinned: prop<string[]>().optional([]),
   renderCell: prop<(key: string, item: Log) => VNode>().optional(),
   renderExpanded: prop<(item: Log, tableApi: Table<Log>) => VNode>().optional(),
@@ -45,11 +52,26 @@ export const LogTable = defineComponent({
     const messageWidth = ref(300)
     const DataGrid = useDataGrid<Log>()
     const DataGridColumnSettings = useDataGridColumnSettings<Log>()
+    const fieldQuery = computed(() => props.whenEditQuery && ({
+      fields: props.queryFields ?? new Set(props.keywords),
+      edit: props.whenEditQuery,
+      searchHref: props.fieldSearchHref,
+    }))
 
-    const additionalFields = computed(() => {
-      const fields = new Set(props.keywords.filter(name => !['timestamp', 'message', 'actions'].includes(name)))
-      const selected = props.selectedColumns?.filter(name => fields.has(name)) ?? []
-      return [...new Set([...selected, ...fields])]
+    // A row can contain fields missing from the search index. Keep explicit
+    // selections available even if the next batch has no value for that key.
+    const visibleFields = computed(() => new Set(props.selectedColumns?.filter(isAdditionalLogColumn)))
+    const additionalFields = computed(() => Array.from(
+      new Set([...visibleFields.value, ...props.keywords.filter(isAdditionalLogColumn)])
+    ))
+    const fieldActions = computed<LogFieldActions | undefined>(() => {
+      if (!props.whenMoveColumnToStart && !props.whenShowTopValues) return
+      return {
+        visibleColumns: visibleFields.value,
+        moveColumnToStart: props.whenMoveColumnToStart,
+        topValueFields: props.topValueFields,
+        showTopValues: props.whenShowTopValues,
+      }
     })
 
     const additionalColumns = computed(() => additionalFields.value.map((column): ColumnDef<Log> => ({
@@ -64,7 +86,8 @@ export const LogTable = defineComponent({
             return view
           }
 
-          return <>{row.getValue(column.id)}</>
+          const value = row.getValue(column.id)
+          return <>{typeof value === 'boolean' ? String(value) : value}</>
         }
       }))
     )
@@ -155,7 +178,7 @@ export const LogTable = defineComponent({
 
     const initialState = computed(() => {
       const defaultColumns = ['timestamp', 'message', 'actions'].map(column => [column, true])
-      const restColumns = additionalFields.value.map(name => [name, props.selectedColumns?.includes(name) ?? false])
+      const restColumns = additionalFields.value.map(name => [name, visibleFields.value.has(name)])
 
       return {
         columnVisibility: Object.fromEntries([...restColumns, ...defaultColumns]),
@@ -174,6 +197,8 @@ export const LogTable = defineComponent({
           log={item}
           query={props.query}
           pinned={props.pinned}
+          fieldQuery={fieldQuery.value}
+          fieldActions={fieldActions.value}
         />
       )
     }

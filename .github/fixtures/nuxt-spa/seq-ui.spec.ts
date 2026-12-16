@@ -48,6 +48,49 @@ test('search expands a log and opens its permalink under the host prefix', async
   await expect(await popup).toHaveURL(/\/seq\/logs\/event-1$/)
 })
 
+test('expanded field actions edit only the draft and preserve the host field renderer', async ({ page }) => {
+  const queries: string[] = []
+  page.on('request', request => {
+    if (request.url().endsWith('/search')) queries.push(request.postDataJSON().query)
+  })
+  await page.route('**/seqapi/v1/fields', route => route.fulfill({
+    json: { fields: [{ name: 'trace_id', type: 'keyword' }] },
+  }))
+  await page.goto('/seq?q=applied#keep')
+  await page.getByText('Fixture log', { exact: true }).click()
+  const editor = page.locator('.cm-content')
+  await editor.press('ControlOrMeta+a')
+  await page.keyboard.insertText('alpha OR beta')
+  await page.getByRole('button', { name: 'Add trace_id to query' }).click()
+  await expect(editor).toHaveText('(alpha OR beta) AND trace_id:"trace-1"')
+  await page.getByRole('button', { name: 'Clear query' }).click()
+  await page.getByRole('button', { name: 'Exclude trace_id from query' }).press('Enter')
+  await expect(editor).toHaveText('NOT trace_id:"trace-1"')
+  await expect(page.getByRole('link', { name: 'trace-1' })).toHaveAttribute('href', '/traces/trace-1')
+  await expect(page).toHaveURL(/\/seq\?q=applied#keep$/)
+  expect(queries).toEqual(['applied'])
+  await editor.press('Enter')
+  await expect.poll(() => queries).toEqual(['applied', 'NOT trace_id:"trace-1"'])
+})
+
+test('pinned fields retain zero and false and only known fields offer query actions', async ({ page }) => {
+  const fields = [{ name: 'http.status', type: 'keyword' }, { name: 'cached', type: 'keyword' }]
+  await page.route('**/seqapi/v1/fields', route => route.fulfill({ json: { fields } }))
+  await page.route('**/seqapi/v1/fields/pinned', route => route.fulfill({ json: { fields } }))
+  await page.route('**/seqapi/v1/search', route => route.fulfill({
+    json: { events: [{ ...event, data: { ...event.data, 'http.status': 0, cached: false } }] },
+  }))
+  await page.goto('/seq?q=')
+  await page.getByText('Fixture log', { exact: true }).click()
+  await expect(page.getByText('false', { exact: true })).toHaveCount(2)
+  const add = page.getByRole('button', { name: 'Add http.status to query' })
+  await expect(add).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Add trace_id to query' })).toHaveCount(0)
+  await add.first().click()
+  await page.getByRole('button', { name: 'Exclude cached from query' }).first().click()
+  await expect(page.locator('.cm-content')).toHaveText('http.status:"0" AND NOT cached:"false"')
+})
+
 test('surrounding logs constrain both OR branches in the submitted search', async ({ page, context }) => {
   const searches: Request[] = []
   await context.route('**/seqapi/v1/search', route => {
@@ -95,6 +138,8 @@ test('a direct log URL renders the host field and preserves the default fields',
 
   await expect(page.getByRole('link', { name: 'trace-1' })).toHaveAttribute('href', '/traces/trace-1')
   await expect(page.getByText('Fixture log', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add trace_id to query' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Actions for trace_id' })).toHaveCount(0)
   expect(requests).toEqual(['/fixture-api/seqapi/v1/events/event-1'])
 })
 
@@ -340,6 +385,44 @@ test.describe('log search', () => {
     await page.reload()
     await expect(field).toBeVisible()
     expect(searches).toHaveLength(2)
+  })
+
+  test('field menu adds and reorders extra columns without changing the open search', async ({ page }) => {
+    const searches = trackSearches(page)
+    // The row also carries an unindexed field absent from the fields endpoint.
+    const fields = [{ name: 'http.status', type: 'keyword' }]
+    await page.route('**/seqapi/v1/fields', route => route.fulfill({ json: { fields } }))
+    await page.route('**/seqapi/v1/search', route => route.fulfill({
+      json: { events: [{ ...event, data: { ...event.data, 'http.status': 0, cached: false } }] },
+    }))
+    await page.goto('/seq?q=columns#keep')
+    await page.getByText('Fixture log', { exact: true }).click()
+    const open = (key: string) => page.getByRole('button', { name: 'Actions for ' + key, exact: true }).click()
+    const headers = page.locator('thead th').filter({ hasText: /^(http\.status|cached)$/ })
+    const add = page.getByRole('menuitem', { name: 'Add to table' })
+    await open('http.status')
+    await add.click()
+    await expect(headers).toHaveText(['http.status'])
+    await open('cached')
+    await expect(page.getByRole('menuitem', { name: 'Show top values' })).toHaveCount(0)
+    await add.click()
+    await expect(headers).toHaveText(['cached', 'http.status'])
+    await open('http.status')
+    await page.getByRole('menuitem', { name: 'Move column to start' }).click()
+    await expect(headers).toHaveText(['http.status', 'cached'])
+    await open('http.status')
+    await expect(page.getByRole('menuitem', { name: 'Already first extra column' })).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: 'Actions for _id' })).toHaveCount(0)
+    const row = page.locator('tbody tr').first()
+    await expect(row.getByText('0', { exact: true })).toBeVisible()
+    await expect(row.getByText('false', { exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'trace-1' })).toBeVisible()
+    await expect(page).toHaveURL(url => url.searchParams.get('q') === 'columns' &&
+      url.searchParams.get('columns') === 'http.status,cached' && url.hash === '#keep')
+    expect(searches).toHaveLength(1)
+    await page.reload()
+    await expect(headers).toHaveText(['http.status', 'cached'])
   })
 
   test('clearing the draft returns focus and only Enter replaces the applied search', async ({ page }) => {
@@ -1084,6 +1167,38 @@ test.describe('log search', () => {
     await expect(enter).toBeFocused()
     await expect(plot).toBeVisible()
     expect(searches).toHaveLength(1)
+  })
+
+  test('top values from a pinned field use the displayed window and keep the draft', async ({ page }) => {
+    const searches = trackSearches(page)
+    const fields = [{ name: 'trace_id', type: 'keyword' }]
+    await page.route('**/seqapi/v1/fields', route => route.fulfill({ json: { fields } }))
+    await page.route('**/seqapi/v1/fields/pinned', route => route.fulfill({ json: { fields } }))
+    await page.route('**/seqapi/v1/search', route => route.fulfill({ json: { events: [event] } }))
+    await page.route('**/seqapi/v1/aggregation', route => route.fulfill({
+      json: { aggregations: [buckets('top-trace')] },
+    }))
+    await page.goto('/seq?q=applied&from=900&to=60#keep')
+    await page.getByText('Fixture log', { exact: true }).click()
+    const editor = page.locator('.cm-content')
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('draft')
+    const actions = page.getByRole('button', { name: 'Actions for trace_id' })
+    await expect(actions).toHaveCount(2)
+    await actions.first().press('Enter')
+    const pending = page.waitForRequest('**/seqapi/v1/aggregation')
+    await page.getByRole('menuitem', { name: 'Show top values' }).press('Enter')
+    const { from, to } = searches[0].postDataJSON()
+    expect((await pending).postDataJSON()).toMatchObject({
+      query: 'applied', from, to, aggregations: [{ field: 'trace_id', agg_func: 'count' }],
+    })
+    await expect(widget(page, 'trace_id')).toContainText('top-trace')
+    await expect.poll(() => configs(page)).toEqual([{ field: 'trace_id', fn: 'count' }])
+    await expect(editor).toHaveText('draft')
+    expect(new URL(page.url()).hash).toBe('#keep')
+    expect(searches).toHaveLength(1)
+    await page.reload()
+    await expect(widget(page, 'trace_id')).toContainText('top-trace')
   })
 
   test('reordering and deleting during a shared batch preserves surviving slots and response positions', async ({ page }) => {
