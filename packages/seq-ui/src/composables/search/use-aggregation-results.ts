@@ -2,12 +2,13 @@ import { computed, onScopeDispose, shallowReactive } from 'vue'
 import { chunk, groupBy } from 'lodash'
 import { sub } from 'date-fns'
 
-import { LINEAR_CHART_POINTS_LIMIT } from '#seq-ui/constants/search'
+import { combinedSeries, widgetMetrics } from '#seq-ui/helpers/widget-series'
+import type { AggregationTSData } from '#seq-ui/normalizers/aggregations'
+import { linearStep } from '#seq-ui/helpers/linear-series'
 import { addRequestDelay } from '#seq-ui/helpers/add-request-delay'
-import { getClosestPrettyTime } from '#seq-ui/helpers/closest-pretty-time'
 import { isEmptyDuration } from '#seq-ui/helpers/duration'
 import type { Duration } from '#seq-ui/types/duration'
-import type { AggregationEntry, AggregationResult } from '#seq-ui/types/aggregations'
+import type { AggregationEntry, AggregationMetric, AggregationResult } from '#seq-ui/types/aggregations'
 import type { ActiveSearch, SearchExecution, SearchRun } from './search-state'
 
 function parameters({ config }: AggregationEntry, run: SearchRun) {
@@ -27,13 +28,15 @@ type Job = {
   entry: AggregationEntry
   params: ReturnType<typeof parameters>
   controller?: AbortController
+  parts: AggregationResult[]
 }
+type Target = { job: Job; metric: AggregationMetric }
 
 export function useAggregationResults(active: ActiveSearch) {
   const results = shallowReactive(new Map<string, AggregationResult>())
   // The job object is the revision token, including for work still in the queue.
   const jobs = new Map<string, Job>()
-  const isPending = (job: Job) => jobs.get(job.entry.id) === job
+  const isPending = ({ job }: Target) => jobs.get(job.entry.id) === job
 
   function remove(id: string) {
     const controller = jobs.get(id)?.controller
@@ -52,49 +55,81 @@ export function useAggregationResults(active: ActiveSearch) {
   }
   onScopeDispose(clear)
 
-  async function fetchBatch(batch: Job[], current: SearchExecution) {
+  function publish(job: Job) {
+    const { entry: { id, config }, params: { from, to }, parts } = job
+    if (config.secondary && parts.length < 2) return
+    jobs.delete(id)
+    if (!config.secondary) {
+      results.set(id, parts[0])
+      return
+    }
+    if (parts.every(part => part.error)) {
+      const error = [...new Set(parts.map(part => part.error))].join(' ')
+      results.set(id, { phase: 'error', from, to, error })
+      return
+    }
+    const data = combinedSeries(config, parts.map(part => (part.data ?? []) as AggregationTSData))
+    const warnings = new Set(parts.flatMap((part, index) =>
+      part.error ? ['Calculation ' + (index + 1) + ' failed. ' + part.error] : part.warning ?? [],
+    ))
+    results.set(id, {
+      phase: 'ready', from, to, data, total: data.length, updatedAt: new Date(),
+      warning: [...warnings].join(' ') || undefined,
+    })
+  }
+
+  async function fetchBatch(batch: Target[], current: SearchExecution) {
     const targets = batch.filter(isPending)
     if (!targets.length) return
     const controller = new AbortController()
-    for (const job of targets) job.controller = controller
-    const { from, to } = targets[0].params
-    const [step] = getClosestPrettyTime({ from, to, count: LINEAR_CHART_POINTS_LIMIT })
+    for (const { job } of targets) job.controller = controller
+    const { from, to } = targets[0].job.params
+    const step = linearStep(from, to)
 
     const response = await current.client.fetchAggregationsChunk({
-      ...targets[0].params,
-      aggs: targets.map(({ entry }) => ({ ...entry.config, interval: `${step}ms` })),
-    }, controller.signal).catch(() => null)
+      ...targets[0].job.params,
+      aggs: targets.map(({ metric }) => ({ ...metric, interval: `${step}ms` })),
+    }, controller.signal).catch((reason: unknown) => ({
+      data: undefined, warning: undefined,
+      error: reason instanceof Error || typeof reason === 'string' ? reason : null,
+    }))
 
     if (current !== active.value || controller.signal.aborted || current.signal.aborted) return
-    targets.forEach((job, position) => {
-      if (!isPending(job)) return
-      const { id } = job.entry
-      jobs.delete(id)
+    targets.forEach((target, position) => {
+      if (!isPending(target)) return
+      const { job } = target
       const item = response?.data?.[position]
-      if (!item) {
-        const error = typeof response?.error === 'string' ? response.error : 'Could not load aggregation.'
-        results.set(id, { phase: 'error', from, to, error })
-        return
+      if (!item || response?.error) {
+        const message = response?.error instanceof Error ? response.error.message : response?.error
+        const error = message || response?.warning || 'Could not load aggregation.'
+        job.parts.push({ phase: 'error', from, to, error })
+      } else {
+        job.parts.push({
+          phase: 'ready', from, to, data: item.aggregation, total: item.total, updatedAt: new Date(),
+          warning: response?.warning,
+        })
       }
-      results.set(id, {
-        phase: 'ready', from, to, data: item.aggregation, total: item.total, updatedAt: new Date(),
-      })
+      publish(job)
     })
   }
 
   async function load(entries: AggregationEntry[], limit: number) {
     const current = active.value
     if (!current) return
-    const queued = entries.map(entry => {
+    const queued = entries.flatMap(entry => {
       remove(entry.id)
       const params = parameters(entry, current.run)
-      const job = { entry, params }
+      const job: Job = { entry, params, parts: [] }
       jobs.set(entry.id, job)
       results.set(entry.id, { phase: 'loading', from: params.from, to: params.to })
-      return job
+      return widgetMetrics(entry.config).map(metric => ({ job, metric }))
     })
-    const groups = groupBy(queued, job => JSON.stringify(job.params))
-    const batches = Object.values(groups).flatMap(group => chunk(group, limit))
+    const groups = Object.values(groupBy(queued, ({ job }) => JSON.stringify(job.params)))
+    // Register jobs before awaiting limits so refresh/delete can invalidate them.
+    // Single calculations (including a preview or a retry) need not wait for metadata.
+    const serverLimit = groups.some(group => group.length > 1) ? await current.aggregationLimit : 1
+    if (current !== active.value || current.signal.aborted) return
+    const batches = groups.flatMap(group => chunk(group.filter(isPending), Math.min(serverLimit, limit)))
     for (const [index, batch] of batches.entries()) {
       if (current !== active.value || current.signal.aborted) return
       if (!batch.some(isPending)) continue

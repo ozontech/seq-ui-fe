@@ -43,6 +43,7 @@ export type SearchExecution = Readonly<{
   client: SearchClient
   limitsKey?: string
   pageSize: Promise<number>
+  aggregationLimit: Promise<number>
   signal: AbortSignal
 }>
 export type ActiveSearch = Readonly<Ref<SearchExecution | null>>

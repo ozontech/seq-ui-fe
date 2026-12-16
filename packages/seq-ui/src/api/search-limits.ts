@@ -45,3 +45,9 @@ export async function searchPageSize(client: LimitsSource, key?: string) {
   const { maxSearchLimit } = await loadLimits(client, key)
   return resolvePageSize(maxSearchLimit)
 }
+
+export async function aggregationBatchLimit(client: LimitsSource, key?: string) {
+  const { maxAggregationsPerRequest: max } = await loadLimits(client, key)
+  // Older servers may omit this limit. A single aggregation is always safe.
+  return typeof max === 'number' && Number.isSafeInteger(max) && max > 0 ? max : 1
+}

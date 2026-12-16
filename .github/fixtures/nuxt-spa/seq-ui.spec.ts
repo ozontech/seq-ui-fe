@@ -19,7 +19,7 @@ test.beforeEach(async ({ context }) => {
       case 'empty':
         return route.fulfill({ json: {} })
       case 'limits':
-        return route.fulfill({ json: { maxSearchLimit: 100, maxExportLimit: 100000 } })
+        return route.fulfill({ json: { maxSearchLimit: 100, maxExportLimit: 100000, maxAggregationsPerRequest: 5 } })
       case 'fields':
       case 'pinned':
         return route.fulfill({ json: { fields: [] } })
@@ -874,10 +874,13 @@ test.describe('log search', () => {
     await page.getByText('Add widget').click()
     await page.getByText('Histogram', { exact: true }).click()
     const old = await Promise.all(requests)
+    // Reka restores focus asynchronously after selecting the menu item.
+    await expect(page.getByRole('button', { name: 'Add widget' }).first()).toBeFocused()
     await page.route('**/seqapi/v1/aggregation', route => route.fulfill({ json: { aggregations: [{ buckets: [] }] } }))
     const editor = page.locator('.cm-content')
     await editor.press('ControlOrMeta+a')
     await page.keyboard.insertText('new')
+    await expect(editor).toHaveText('new')
     await editor.press('Enter')
     await expect(page.getByText(result('new'))).toBeVisible()
     await expect.poll(() => old.every(request => failed.includes(request))).toBe(true)
@@ -957,6 +960,26 @@ test.describe('log search', () => {
     await widget(page, field).getByRole('button', { name: 'Widget actions' }).click()
     await page.getByRole('menuitem', { name, exact: true }).click()
   }
+
+  test('aggregation batches respect a one-widget server limit shared with search', async ({ page }) => {
+    let limits = 0
+    const batches: string[][] = []
+    await page.route('**/seqapi/v1/limits', route => {
+      limits++
+      return route.fulfill({ json: { maxSearchLimit: 100, maxAggregationsPerRequest: 1 } })
+    })
+    await page.route('**/seqapi/v1/aggregation', route => {
+      const fields = route.request().postDataJSON().aggregations.map(({ field }: { field: string }) => field)
+      batches.push(fields)
+      if (fields.length !== 1) return route.fulfill({ status: 400 })
+      return route.fulfill({ json: { aggregations: [buckets(fields[0] + '-result')] } })
+    })
+    await page.goto(`/seq?q=logs&ag=${ag('service')}&ag=${ag('level')}`)
+    await expect(widget(page, 'service')).toContainText('service-result')
+    await expect(widget(page, 'level')).toContainText('level-result')
+    expect(batches).toEqual([['service'], ['level']])
+    expect(limits).toBe(1)
+  })
 
   test('fullscreen histogram returns the existing plot to the page on close', async ({ page }) => {
     const searches = trackSearches(page)

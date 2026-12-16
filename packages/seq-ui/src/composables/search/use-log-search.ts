@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia'
 
 import { firstView } from '#seq-ui/helpers/log-pagination'
 import { withFieldCondition } from '#seq-ui/helpers/log-query'
-import { searchPageSize } from '#seq-ui/api/search-limits'
+import { aggregationBatchLimit, searchPageSize } from '#seq-ui/api/search-limits'
 import { getApi } from '#seq-ui/api/client'
 import { useSeqUi } from '#seq-ui/adapters'
 import { useTokensStore } from '#seq-ui/stores/tokens'
@@ -102,7 +102,11 @@ export function useLogSearch({
     })
     lifetime = new AbortController()
     const client = getClient()
-    active.value = { run: snapshot, client, pageSize: searchPageSize(client, key), signal: lifetime.signal }
+    active.value = {
+      run: snapshot, client, limitsKey: key, signal: lifetime.signal,
+      pageSize: searchPageSize(client, key),
+      aggregationLimit: aggregationBatchLimit(client, key),
+    }
     if (selection.view.mode === 'pages') {
       const range = { from: snapshot.from, to: snapshot.to }
       setPicker(range)
