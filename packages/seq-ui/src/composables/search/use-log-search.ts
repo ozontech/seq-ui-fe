@@ -53,7 +53,8 @@ export function useLogSearch({
   const aggregations = useAggregations(active)
   const { results, reset, reload, show } = useLogResults(active, histogram, changeResults)
   let selection: ResultLocation = { view: { mode: 'scroll' }, order: 'desc' }
-  // The form may return to a relative preset before the displayed window moves.
+  // Keep the relative preset for the next editor submission in scrolling mode.
+  // While a window is fixed, the picker and its step buttons use the exact dates.
   const preset = shallowRef<TimeRange>()
   type Intent = { spec: SearchSpec; target: ResultLocation; preset?: TimeRange; launch: boolean }
   let pending: Intent | undefined
@@ -152,7 +153,7 @@ export function useLogSearch({
   function commit({ spec, target, preset: saved, launch }: Intent) {
     selection = target
     preset.value = saved
-    setPicker(target.view.mode === 'scroll' && saved ? saved : spec.range)
+    setPicker(spec.range)
     if (launch) apply(spec)
     else void show(target)
   }
@@ -160,16 +161,17 @@ export function useLogSearch({
   function navigate(intent: Intent, push: boolean) {
     const { spec, target, preset: saved } = intent
     const current = navigation?.current.value
+    const sameLocation = current?.expression === spec.expression && isEqual(current.range, spec.range)
+      && (!navigation?.replaceResults || isEqual(current.results, target))
     if (!navigation || (!push && !navigation.replaceResults) ||
-      (current?.expression === spec.expression && isEqual(current.range, spec.range)
-        && (!navigation.replaceResults || isEqual(current.results, target)))) {
+      (sameLocation && (!navigation.replaceResults || isEqual(current.preset, saved)))) {
       pending = undefined
       commit(intent)
       return
     }
     // A canceled or redirected navigation must never consume the next change.
     pending = intent
-    const transition: unknown = push
+    const transition: unknown = push && !sameLocation
       ? navigation.push(spec, widgets.value, target, saved)
       : navigation.replaceResults?.(spec, target, saved)
     if (transition instanceof Promise) {
@@ -213,7 +215,9 @@ export function useLogSearch({
   }
 
   function submitSearch(expression = draft.value) {
-    submit({ expression, range: toRange(picker.from.value, picker.to.value) }, true)
+    const range = selection.view.mode === 'scroll' && preset.value
+      ? preset.value : toRange(picker.from.value, picker.to.value)
+    submit({ expression, range }, true)
   }
 
   const interval = {
@@ -257,7 +261,7 @@ export function useLogSearch({
         selection = target
         preset.value = next.preset
         setQuery(expression ?? '')
-        setPicker(target.view.mode === 'scroll' && preset.value ? preset.value : range)
+        setPicker(range)
         apply(expression === null ? null : { expression, range })
       } else if (expression !== null && next.results && !isEqual(next.results, selection)) {
         if (target.view.mode === 'pages' && typeof range.from === 'number' && current) {

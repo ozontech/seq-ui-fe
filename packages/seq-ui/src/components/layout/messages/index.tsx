@@ -72,9 +72,6 @@ export const MessagesLayout = defineComponent({
               goToPage={pagination.goToPage}
               retry={results.retry}
             />
-            {logs.hasFixedWindow.value && (
-              <div class="text-sm text-muted-foreground">Showing {current.from} – {current.to} until the next search.</div>
-            )}
           </div>
           {results.isLoading.value && <div role="status" class="sr-only">Loading logs…</div>}
           {results.phase.value !== 'error' && !(results.warning.value && !results.data.value.length) && (

@@ -101,8 +101,12 @@ export function createSearchNavigation(router: Router, codec: SearchCodec = stan
     pending = patch
     const state = { seqUiPreset: preset ? [preset.from, preset.to] : null }
     const target = { path: base.path, hash: base.hash, query: patch.query, state }
+    // Confirming the dates of a frozen window changes only history.state.
+    // Vue Router would otherwise skip the replacement as a duplicate URL.
+    const saved = current.value?.preset
+    const force = saved?.from !== preset?.from || saved?.to !== preset?.to
     try {
-      return await (push ? router.push(target) : router.replace(target))
+      return await (push ? router.push(target) : router.replace({ ...target, force }))
     } finally {
       if (pending === patch) pending = undefined
     }
