@@ -9,6 +9,9 @@ const { createSearchNavigation, standaloneCodec } = await jiti.import('#seq-ui/c
 const { useLogSearch } = await jiti.import('#seq-ui/composables/search/use-log-search')
 const { jsonField, webUrl } = await jiti.import('#seq-ui/components/log-field/structured-value')
 const { formatLogTime } = await jiti.import('#seq-ui/helpers/timezones')
+const { useLogActions } = await jiti.import('#seq-ui/composables/use-log-actions')
+const { useFieldSearch } = await jiti.import('#seq-ui/composables/use-field-search')
+const { SEQ_UI_ROUTES } = await jiti.import('#seq-ui/routes')
 const settle = () => new Promise(resolve => setImmediate(resolve))
 
 test('link columns override local preferences without executing a search or rewriting local settings', async t => {
@@ -80,4 +83,26 @@ test('formatted timestamps use the chosen date and timezone', () => {
   assert.equal(formatLogTime('2026-01-02T02:01:02.123456788+03:00', 'UTC'), '2026-01-01 23:01:02.123456788')
   assert.equal(formatLogTime('2026-01-01T23:01:02Z', 'UTC'), '2026-01-01 23:01:02.000')
   assert.equal(formatLogTime('2026-01-01T23:01:02.000001Z', 'UTC'), '2026-01-01 23:01:02.000001')
+})
+
+test('a field search and service errors keep the optional source and environment across routes', async () => {
+  const router = createRouter({
+    history: createMemoryHistory('/console/'),
+    routes: [
+      { name: SEQ_UI_ROUTES.search, path: '/:datasource?', component: {} },
+      { name: SEQ_UI_ROUTES.errorGroups, path: '/:datasource?/error-groups', component: {} },
+      { name: SEQ_UI_ROUTES.log, path: '/:datasource?/logs/:id', component: {} },
+    ],
+  })
+  await router.push('/west/logs/1?env=qa&compare=a,b&columns=field')
+  const app = createApp({}).use(router)
+  const range = { from: '2026-01-01T08:00:00Z', to: '2026-01-01T09:00:00Z' }
+  const search = app.runWithContext(() => useFieldSearch(() => range))
+  const actions = app.runWithContext(() => useLogActions({ service: 'billing' }))
+  assert.equal(actions.serviceErrors.value, '/console/west/error-groups?service=billing&env=qa')
+  const url = new URL(search('service', 'a\tb\r\nc*'), 'https://example.org')
+  assert.equal(url.pathname, '/console/west')
+  assert.deepEqual(Object.fromEntries(url.searchParams), { ...range, env: 'qa', q: 'service:"a\\tb\\r\\nc\\*"' })
+  await router.push('/logs/1')
+  assert.equal(actions.serviceErrors.value, '/console/error-groups?service=billing')
 })

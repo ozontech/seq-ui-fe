@@ -1,5 +1,5 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import type { Log } from '#seq-ui/types/messages'
 import { useSeqUi } from '#seq-ui/adapters'
@@ -7,6 +7,7 @@ import { SEQ_UI_ROUTES, resolveSeqUiUrl } from '#seq-ui/routes'
 import { copyObjectToClipboard, copyToClipboard } from '#seq-ui/helpers/clipboard'
 import { denormalizeMessage } from '#seq-ui/normalizers/events'
 import { openSurroundingMessages } from '#seq-ui/helpers/open-surrounding-messages'
+import { logSource } from '#seq-ui/helpers/log-source'
 
 export const SURROUNDING_MESSAGES_OPTIONS = [
 	{ label: '1 second', value: '1' },
@@ -20,11 +21,22 @@ export const SURROUNDING_MESSAGES_OPTIONS = [
 /** Действия над логом для карточки лога: дефолтной и любой, которую подставит хост */
 export const useLogActions = (log: MaybeRefOrGetter<Log>, query?: MaybeRefOrGetter<string | undefined>) => {
 	const route = useRoute()
+	const router = useRouter()
 
 	const isLogPage = computed(() => route.name === SEQ_UI_ROUTES.log)
 
+	const serviceErrors = computed(() => {
+		const { service } = toValue(log)
+		if (typeof service !== 'string' || !service.trim() || !router.hasRoute(SEQ_UI_ROUTES.errorGroups)) return
+		const { params, query } = logSource(route)
+		return router.resolve({
+			name: SEQ_UI_ROUTES.errorGroups, params, query: { service, ...query },
+		}).href
+	})
+
 	const permalink = computed(() => {
-		return resolveSeqUiUrl({ name: SEQ_UI_ROUTES.log, params: { id: toValue(log)._id } })
+		const { params, query } = logSource(route)
+		return resolveSeqUiUrl({ name: SEQ_UI_ROUTES.log, params: { ...params, id: toValue(log)._id }, query })
 	})
 
 	const openInNewTab = () => {
@@ -47,6 +59,7 @@ export const useLogActions = (log: MaybeRefOrGetter<Log>, query?: MaybeRefOrGett
 
 	return {
 		isLogPage,
+		serviceErrors,
 		permalink,
 		openInNewTab,
 		copyPermalink,

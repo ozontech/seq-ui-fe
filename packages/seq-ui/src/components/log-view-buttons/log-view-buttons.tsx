@@ -79,10 +79,16 @@ export const LogViewButtons = defineComponent({
     }
 
     return () => (
-      <div class="flex gap-[12px]">
+      <div class="flex flex-wrap gap-[12px]">
         { renderOpenButton() }
         { renderCopyPermalinkButton() }
         { renderCopyJSONButton() }
+        {actions.serviceErrors.value && (
+          <a href={actions.serviceErrors.value} target="_blank" rel="noopener noreferrer"
+            class="inline-flex items-center rounded-md bg-secondary px-4 text-sm font-medium hover:bg-secondary/80">
+            Service errors
+          </a>
+        )}
         { renderSurroundingMessagesButton() }
       </div>
     )
