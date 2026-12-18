@@ -11,13 +11,15 @@
 
 .pin {
 	display: flex;
-	flex-basis: calc(100% / 3);
+	flex-basis: max(33.333%, min(100%, 12rem));
+	min-width: 0;
+	padding-inline-end: 12px;
 	flex-direction: column;
   gap: 4px;
   font-size: var(--text-sm);
 }
 
 .label {
-  color: var(--color-neutral-500);
+  max-width: 14rem;
   font-weight: 600;
 }

@@ -1556,6 +1556,41 @@ test.describe('log search', () => {
   })
 })
 
+test('field menus preserve page scroll and keep long names separate from values', async ({ page }) => {
+  const name = 'kubernetes.labels.' + 'very_long_field_name_'.repeat(5)
+  const events = Array.from({ length: 32 }, (_, index) => ({
+    ...event, id: 'row-' + index, data: { message: 'Log ' + index, [name]: 'example', level: 6 },
+  }))
+  await page.route('**/seqapi/v1/search', route => route.fulfill({ json: { events } }))
+  await page.goto('/seq?q=fields')
+  await page.getByText('Log 0', { exact: true }).click()
+  const trigger = page.getByRole('button', { name: 'Actions for ' + name })
+  const value = page.getByText('example', { exact: true })
+  const chevron = trigger.locator('svg')
+  await expect(trigger).toBeVisible()
+  const width = await page.evaluate(() => document.documentElement.clientWidth)
+  for (const button of [trigger, page.getByRole('button', { name: 'Show surrounding messages' })]) {
+    await button.press('Enter')
+    await expect(page.getByRole('menu')).toBeVisible()
+    expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).not.toBe('hidden')
+    expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(width)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(button).toBeFocused()
+  }
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    const arrow = (await chevron.boundingBox())!
+    const other = (await page.getByRole('button', { name: 'Actions for level' }).locator('svg').boundingBox())!
+    expect(Math.abs(arrow.x - other.x)).toBeLessThan(1)
+    expect(arrow.x + arrow.width).toBeLessThanOrEqual(width)
+    const key = (await trigger.boundingBox())!
+    const text = (await value.boundingBox())!
+    expect(key.x + key.width <= text.x || key.y + key.height <= text.y).toBe(true)
+    expect(await trigger.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+})
+
 test('floating pagination and compare controls leave the last row reachable', async ({ page }) => {
   const events = Array.from({ length: 36 }, (_, index) => ({
     ...event, id: 'log-' + index, data: { message: 'Line ' + index },

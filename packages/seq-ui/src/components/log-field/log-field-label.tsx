@@ -25,8 +25,8 @@ export const LogFieldLabel = defineComponent({
       const top = (name === 'message' || additional) &&
         (!actions?.topValueFields?.size || actions.topValueFields.has(name))
         ? actions?.showTopValues : undefined
-      const label = slots.default?.() ?? name
-      if (!move && !top && !editable) return <span>{label}</span>
+      const label = <span class="min-w-0 font-medium wrap-anywhere">{slots.default?.() ?? name}</span>
+      if (!move && !top && !editable) return <span class="min-w-0 text-muted-foreground">{label}</span>
 
       const first = name === actions?.visibleColumns?.values().next().value
       const columnLabel = actions?.visibleColumns?.has(name) ? 'Move column to start' : 'Add to table'
@@ -34,10 +34,11 @@ export const LogFieldLabel = defineComponent({
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`Actions for ${name}`}
-            class="inline-flex max-w-full items-center gap-1 justify-self-start rounded-sm text-left hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            class="group/field flex w-full min-w-0 cursor-pointer items-start justify-between gap-2 rounded-sm text-left text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-foreground"
           >
-            <span class="wrap-anywhere">{label}</span>
-            <ChevronDown aria-hidden="true" size={14} class="shrink-0" />
+            {label}
+            <ChevronDown aria-hidden="true" size={14}
+              class="mt-0.5 shrink-0 opacity-50 group-hover/field:opacity-100 group-focus-visible/field:opacity-100 group-data-[state=open]/field:opacity-100" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             {editable && (

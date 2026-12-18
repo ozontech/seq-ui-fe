@@ -14,10 +14,10 @@ export const LogViewFields = defineComponent({
   },
   setup(props) {
     return () => (
-      <div class="flex flex-col gap-[4px] whitespace-normal text-sm">
+      <div class="@container flex flex-col gap-1 whitespace-normal text-sm">
         {
           keys(props.log).map((field) => (
-            <div key={field} class="grid grid-cols-[200px_1fr]">
+            <div key={field} class="grid grid-cols-1 items-start gap-x-4 @max-md:py-1 @md:grid-cols-[min(36%,14rem)_minmax(0,1fr)]">
               <LogFieldLabel name={field} actions={props.fieldActions} query={props.fieldQuery} value={props.log[field]}>{field}:</LogFieldLabel>
               <LogField log={props.log} name={field} />
             </div>

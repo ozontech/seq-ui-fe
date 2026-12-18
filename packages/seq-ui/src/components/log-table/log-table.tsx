@@ -231,13 +231,15 @@ export const LogTable = defineComponent({
       }
 
       return (
-        <LogView
-          log={item}
-          query={props.query}
-          pinned={props.pinned}
-          fieldQuery={fieldQuery.value}
-          fieldActions={fieldActions.value}
-        />
+        <div class="sticky left-2 w-[calc(100cqw-1rem)] max-w-full">
+          <LogView
+            log={item}
+            query={props.query}
+            pinned={props.pinned}
+            fieldQuery={fieldQuery.value}
+            fieldActions={fieldActions.value}
+          />
+        </div>
       )
     }
 
@@ -248,7 +250,7 @@ export const LogTable = defineComponent({
     })
 
     return () => (
-      <div ref={wrapperRef} style={props.isLoading ? { maxHeight: loadingMaxHeight.value, overflow: 'clip' } : undefined}>
+      <div ref={wrapperRef} class="@container" style={props.isLoading ? { maxHeight: loadingMaxHeight.value, overflow: 'clip' } : undefined}>
         <DataGrid
           columns={columns.value}
           data={props.data}
