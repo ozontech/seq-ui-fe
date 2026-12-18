@@ -739,6 +739,34 @@ test.describe('log search', () => {
     return calls
   }
 
+  test('pagination fades the pressed button into a spinner without resizing the navigation bar', async ({ page }) => {
+    await pagedLogs(page)
+    await page.goto('/seq?q=logs')
+    await expect(page.getByText('logs row 0')).toBeVisible()
+    const pagination = page.getByRole('navigation', { name: 'Log pagination' })
+    const button = (name: string) => pagination.getByRole('button', { name, exact: true })
+
+    for (const name of ['Use pages', 'Next page', 'Page 4', 'Previous page', 'Use scrolling']) {
+      const control = button(name)
+      await expect(control).toBeVisible()
+      const before = await pagination.boundingBox()
+      const pending = new Promise<Route>(resolve => {
+        void page.route('**/seqapi/v1/search', route => resolve(route), { times: 1 })
+      })
+      await control.click()
+      const request = await pending
+      await expect(control).toHaveAttribute('aria-busy', 'true')
+      await expect(control.locator('span[aria-hidden=true]')).toHaveCSS('opacity', '1')
+      await expect(control.locator('span').first()).toHaveCSS('opacity', '0')
+      await expect(control.locator('.lucide-loader-circle')).toHaveCSS('animation-name', 'spin')
+      expect(await pagination.boundingBox()).toEqual(before)
+      await expect(pagination.getByRole('status')).toHaveClass(/sr-only/)
+      await request.fallback()
+      await expect(pagination.locator('[aria-busy=true]')).toHaveCount(0)
+    }
+    await expect(button('Use pages')).toBeVisible()
+  })
+
   test('pages freeze the applied window, preserve drafts and replace only the current history entry', async ({ page }) => {
     const calls = await pagedLogs(page)
     await page.goto('/seq?q=A&from=900&to=60&env=test&histogram=true#keep')
