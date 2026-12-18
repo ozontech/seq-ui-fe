@@ -230,6 +230,7 @@ test('navigating away cancels the pending event request', async ({ page }) => {
   await page.goto('/seq/logs/event-1')
   const request = await pending
   await expect(page.getByRole('status')).toContainText('Loading log')
+  await expect(page.locator('[data-slot=skeleton]').first()).toBeVisible()
   const cancelled = page.waitForEvent('requestfailed', failed => failed === request)
   await page.getByRole('link', { name: 'Next log' }).click()
   await cancelled
@@ -1068,6 +1069,23 @@ test.describe('log search', () => {
     expect(errors).toEqual([])
   })
 
+  test('histogram placeholders match the time axis and keep the table in place', async ({ page }) => {
+    const held: Route[] = []
+    await page.route('**/seqapi/v1/search', route => { held.push(route) })
+    await page.goto('/seq?q=first&histogram=true&from=2026-01-01T10:00:00Z&to=2026-01-01T10:04:00Z')
+    const loading = page.getByRole('status').filter({ hasText: 'Loading histogram…' })
+    // Four minutes with a ten-second step, including both endpoints.
+    await expect(loading.locator('[data-slot="skeleton"]')).toHaveCount(25)
+    const tableTop = () => page.locator('thead').evaluate(el => el.getBoundingClientRect().top)
+    const top = await tableTop()
+    await expect.poll(() => held.length).toBe(1)
+    const buckets = [{ key: String(Date.parse(event.time)), docCount: '12' }]
+    await held[0].fulfill({ json: { events: [event], histogram: { buckets } } })
+    await expect(page.locator('.u-over')).toBeVisible()
+    await expect(loading).toHaveCount(0)
+    expect(await tableTop()).toBe(top)
+  })
+
   test('a pending separate histogram survives sorting and is not requested with the rows', async ({ page }) => {
     const searches = trackSearches(page)
     const held: Route[] = []
@@ -1076,17 +1094,20 @@ test.describe('log search', () => {
     await expect(page.getByText(result('first'))).toBeVisible()
     await page.getByText('Add widget').click()
     await page.getByText('Histogram', { exact: true }).click()
-    await expect(page.getByText('Loading histogram…')).toBeVisible()
+    const loading = page.getByRole('status').filter({ hasText: 'Loading histogram…' })
+    await expect(loading.locator('[data-slot="skeleton"]').first()).toBeVisible()
+    const height = await loading.evaluate(el => el.clientHeight)
     await page.locator('thead svg.cursor-pointer').first().click()
     await expect.poll(() => searches.length).toBe(2)
     await expect(page.getByText(result('first'))).toBeVisible()
     const { from, to } = searches[0].postDataJSON()
     expect(searches[1].postDataJSON()).toMatchObject({ from, to, order: 'asc' })
     expect(searches[1].postDataJSON().histogram).toBeUndefined()
-    await expect(page.getByText('Loading histogram…')).toBeVisible()
+    await expect(loading).toBeVisible()
     expect(held).toHaveLength(1)
     await held[0].fulfill({ json: { histogram: { buckets: [] } } })
     await expect(page.getByText('No histogram data.')).toBeVisible()
+    expect(await page.getByText('No histogram data.').evaluate(el => el.clientHeight)).toBe(height)
   })
 
   test('a new run cancels a pending cursor request and clears expanded rows', async ({ page }) => {
@@ -1363,8 +1384,21 @@ test.describe('log search', () => {
     const id = await widget(page, 'one').getAttribute('data-widget-id')
     await action(page, 'one', 'Edit')
     const dialog = page.getByRole('dialog')
+    const held: Route[] = []
+    await page.route('**/seqapi/v1/aggregation', route => { held.push(route) }, { times: 1 })
     await dialog.getByRole('button', { name: 'Preview' }).click()
+    await expect(dialog.getByRole('status')).toContainText('Loading aggregation')
+    await expect.poll(() => held.length).toBe(1)
+    const pending = await dialog.locator('[data-widget-id]').boundingBox()
+    await held[0].fallback()
     await expect(dialog).toContainText('preview-bucket')
+    const form = await dialog.getByRole('region', { name: 'First calculation' }).boundingBox()
+    const preview = await dialog.locator('[data-widget-id]').boundingBox()
+    expect(preview!.x).toBeCloseTo(form!.x)
+    expect(preview!.width).toBeCloseTo(form!.width)
+    expect(preview!.y).toBeGreaterThan(form!.y + form!.height)
+    expect(preview!.height).toBeLessThan(250)
+    expect(preview!.height).toBeCloseTo(pending!.height)
     await expect(page).toHaveURL(original)
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toHaveCount(0)
@@ -1376,6 +1410,28 @@ test.describe('log search', () => {
     await expect(widget(page, 'one').locator('canvas')).toBeVisible()
     await expect(widget(page, 'one')).toHaveAttribute('data-widget-id', id!)
     expect(requests).toHaveLength(2)
+  })
+
+  test('a multi-row preview reserves the edited table height while loading and refreshing', async ({ page }) => {
+    const rows = Array.from({ length: 8 }, (_, index) => ({ key: 'bucket-' + index, value: 7 }))
+    const json = { aggregations: [{ buckets: rows }] }
+    await page.route('**/seqapi/v1/aggregation', route => route.fulfill({ json }))
+    await page.goto(`/seq?q=live&ag=${ag('one')}`)
+    await expect(widget(page, 'one')).toContainText('bucket-0')
+    await action(page, 'one', 'Edit')
+    const dialog = page.getByRole('dialog')
+    const preview = dialog.locator('[data-widget-id]')
+    const held: Route[] = []
+    await page.route('**/seqapi/v1/aggregation', route => { held.push(route) })
+    for (let i = 0; i < 2; i++) {
+      await dialog.getByRole('button', { name: 'Preview' }).click()
+      await expect.poll(() => held.length).toBe(i + 1)
+      await expect(preview.getByRole('status')).toContainText('Loading aggregation')
+      const pending = await preview.boundingBox()
+      await held[i].fulfill({ json })
+      await expect(preview).toContainText('bucket-0')
+      expect((await preview.boundingBox())!.height).toBeCloseTo(pending!.height)
+    }
   })
 
   test('two identical configurations are distinct and only the edited widget reloads', async ({ page }) => {
@@ -1492,4 +1548,37 @@ test.describe('log search', () => {
     expect(requests).toHaveLength(1)
     expect(searches).toHaveLength(1)
   })
+})
+
+test('floating pagination and compare controls leave the last row reachable', async ({ page }) => {
+  const events = Array.from({ length: 36 }, (_, index) => ({
+    ...event, id: 'log-' + index, data: { message: 'Line ' + index },
+  }))
+  await page.route('**/seqapi/v1/search', route => route.fulfill({ json: { events, total: '36' } }))
+  await page.goto('/seq?q=footer')
+  const footer = page.getByRole('group', { name: 'Log controls' })
+  const compare = footer.getByRole('button', { name: 'Compare logs' })
+  const first = page.getByRole('button', { name: 'Compare log-0', exact: true })
+  await expect(first).toBeAttached()
+  const before = await first.boundingBox()
+  await first.click()
+  await expect(compare).toBeDisabled()
+  await expect(footer.getByRole('status')).toHaveText('1 of 2 logs selected')
+  expect(await first.boundingBox()).toEqual(before)
+  await footer.getByRole('button', { name: 'Clear comparison' }).click()
+  await expect(first).toHaveAttribute('aria-pressed', 'false')
+  await first.press('Enter')
+  await expect(footer.getByRole('button', { name: 'Use pages' })).toBeVisible()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 700 })
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(footer).toBeInViewport({ ratio: 1 })
+    const bar = (await footer.boundingBox())!
+    const last = (await page.getByRole('button', { name: 'Compare log-35' }).boundingBox())!
+    expect(last.y + last.height).toBeLessThan(bar.y)
+    expect(bar.y + bar.height).toBeGreaterThan(650)
+  }
+  await footer.getByRole('button', { name: 'Use pages' }).click()
+  await expect(footer.getByRole('button', { name: 'Use scrolling' })).toBeVisible()
+  await expect(footer.getByRole('textbox', { name: 'Go to page' })).toBeInViewport()
 })

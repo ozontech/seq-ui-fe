@@ -129,9 +129,14 @@ test('export can be cancelled during the request without saving a partial file',
   await page.goto('/seq?q=')
   await page.getByRole('button', { name: 'Export logs' }).click()
   const failure = page.waitForEvent('requestfailed', request => request.url().endsWith('/export'))
+  const dialog = page.getByRole('dialog', { name: 'Export logs' })
+  await expect(dialog.getByRole('button', { name: 'Download JSONL' })).toBeEnabled()
+  const before = await dialog.boundingBox()
   const pending = page.waitForRequest('**/seqapi/v1/export')
   await page.getByRole('button', { name: 'Download JSONL' }).click()
   await pending
+  await expect(dialog.getByRole('progressbar')).toBeVisible()
+  expect(await dialog.boundingBox()).toEqual(before)
   await page.getByRole('button', { name: 'Cancel download' }).click()
   await failure
   await expect(page.getByRole('button', { name: 'Download JSONL' })).toBeVisible()

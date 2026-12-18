@@ -1,10 +1,11 @@
+import { LoadingPanel } from '#seq-ui/components/loading-panel'
 import { RequestError } from '#seq-ui/components/request-error'
 import { computed, defineComponent } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Button, Progress, StatusBadge } from '#seq-ui-kit'
 import LogTable from '#seq-ui-slots/LogTable'
 import LogPagination from '#seq-ui-slots/LogPagination'
-import LogCompare from '#seq-ui-slots/LogCompare'
+import { LogFooter } from '#seq-ui/components/log-footer'
 import DelayedStart from '#seq-ui-slots/DelayedStart'
 import { useDelayedRepeat } from '#seq-ui/composables/delayed/repeat'
 import type { DelayedResult } from '#seq-ui/api/services/delayed'
@@ -53,7 +54,7 @@ export default defineComponent({
           <div class="flex flex-wrap items-center gap-3">
             <StatusBadge {...statusBadge(status)} />
             <span class="break-all font-mono text-sm text-muted-foreground">{searchId}</span>
-            <Button size="sm" variant="outline" disabled={result.loading.value} whenClick={result.refresh}>Refresh</Button>
+            <Button size="sm" variant="outline" loading={result.refreshing.value} disabled={result.loading.value} whenClick={result.refresh}>Refresh</Button>
             <DelayedActions key={searchId} id={searchId} status={status}
               whenRefresh={result.refresh} whenDeleted={() => { void router.replace(back.value) }} />
           </div>
@@ -88,7 +89,6 @@ export default defineComponent({
       return (
         <>
           <ResultWidgets key={id.value} task={task} layout={layout} />
-          {task.request.with_docs && <LogCompare compare={compare} />}
           <div class="flex flex-wrap items-center gap-4 text-sm">
             <span>Matching events <strong>{matching ?? 'Unknown'}</strong></span>
             {task.request.with_docs
@@ -98,12 +98,6 @@ export default defineComponent({
                   {capped && <span class="text-muted-foreground">More events matched than could be saved.</span>}
                 </>
               : <span>Documents were not saved for this request.</span>}
-            {task.request.with_docs && (
-              <LogPagination view={pagination.view.value} displayedPage={pagination.displayedPage.value}
-                totalPages={pagination.totalPages.value} pageSize={pagination.pageSize}
-                isChangingPage={pagination.isChangingPage.value} pageError={pagination.pageError.value}
-                goToPage={pagination.goToPage} setMode={pagination.setMode} retry={result.retry} />
-            )}
           </div>
           {task.request.with_docs && (
             <LogTable data={result.rows.value} query={task.request.query} keywords={fields.value}
@@ -116,7 +110,16 @@ export default defineComponent({
               whenShowTopValues={repeat.showTopValues}
               whenMoveColumnToStart={columns.moveToStart} />
           )}
-          {result.hasMore.value && <Button class="self-start" variant="outline" whenClick={result.loadMore}>Load more</Button>}
+          {result.showLoadMore.value && <Button class="self-start" variant="outline" loading={result.appending.value}
+            disabled={!result.hasMore.value} whenClick={result.loadMore}>Load more</Button>}
+          {task.request.with_docs && (
+            <LogFooter compare={compare}>
+              <LogPagination view={pagination.view.value} displayedPage={pagination.displayedPage.value}
+                totalPages={pagination.totalPages.value} pageSize={pagination.pageSize}
+                isChangingPage={pagination.isChangingPage.value} pageError={pagination.pageError.value}
+                goToPage={pagination.goToPage} setMode={pagination.setMode} retry={result.retry} />
+            </LogFooter>
+          )}
         </>
       )
     }
@@ -126,9 +129,10 @@ export default defineComponent({
         <PageHeader />
         <RouterLink class="self-start text-sm underline" to={back.value}>Back to delayed requests</RouterLink>
         <h1 class="m-0 text-2xl font-semibold">Delayed request</h1>
-        {id.value && result.task.value && renderSummary(result.task.value, id.value)}
+        <LoadingPanel kind="summary" loading={result.loading.value && !result.task.value} label="Loading delayed request…">
+          {id.value && result.task.value && renderSummary(result.task.value, id.value)}
+        </LoadingPanel>
         {result.task.value?.status === 'done' && renderResults(result.task.value)}
-        {result.loading.value && !pagination.isChangingPage.value && <div role="status">Loading delayed request…</div>}
         {result.error.value && !pagination.pageError.value && <RequestError message={result.error.value}>
           <Button variant="outline" whenClick={result.retry}>Retry</Button>
         </RequestError>}

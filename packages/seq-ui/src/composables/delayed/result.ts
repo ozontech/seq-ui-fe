@@ -44,7 +44,8 @@ export function useDelayedResult(id: () => string | undefined, pollMs = 10_000) 
   const task = shallowRef<DelayedResult>()
   const rows = shallowRef<Log[]>([])
   const order = ref<Order>('desc')
-  const loading = ref(false)
+  const pending = shallowRef<Load>()
+  const loading = computed(() => !!pending.value)
   const error = ref('')
   const warning = ref('')
   const more = ref(false)
@@ -59,7 +60,10 @@ export function useDelayedResult(id: () => string | undefined, pollMs = 10_000) 
   const pageError = computed(() => pageTransition.value ? error.value : '')
   const isChangingPage = computed(() => pageTransition.value && loading.value)
   const user = () => useSeqUi().auth.user.value?.name
-  const hasMore = computed(() => !pageTransition.value && more.value && !error.value && !loading.value)
+  const showLoadMore = computed(() => !pageTransition.value && more.value && !error.value)
+  const hasMore = computed(() => showLoadMore.value && !loading.value)
+  const appending = computed(() => !pageTransition.value && !!pending.value?.offset)
+  const refreshing = computed(() => loading.value && !pending.value?.checkOnly && !appending.value && !pageTransition.value)
   let active: AbortController | undefined
   let failed: Load | undefined
   let pollTimer: ReturnType<typeof setTimeout> | undefined
@@ -74,7 +78,7 @@ export function useDelayedResult(id: () => string | undefined, pollMs = 10_000) 
     failed = undefined
     task.value = undefined
     counts.value = delayedCounts(undefined, 0)
-    loading.value = false
+    pending.value = undefined
     more.value = false
     rows.value = []
     error.value = message
@@ -103,7 +107,7 @@ export function useDelayedResult(id: () => string | undefined, pollMs = 10_000) 
     const controller = new AbortController()
     active = controller
     view.value = target
-    loading.value = true
+    pending.value = operation
     error.value = ''
     failed = undefined
     const body = { search_id, order: direction, limit: pageSize, offset }
@@ -159,7 +163,7 @@ export function useDelayedResult(id: () => string | undefined, pollMs = 10_000) 
     } finally {
       if (active === controller) {
         active = undefined
-        loading.value = false
+        pending.value = undefined
       }
     }
   }
@@ -202,5 +206,5 @@ export function useDelayedResult(id: () => string | undefined, pollMs = 10_000) 
   })
 
   const pagination = { view, displayedPage, pageSize, totalPages: pages, pageError, isChangingPage, setMode, goToPage }
-  return { task, rows, counts, order, loading, error, warning, hasMore, refresh: () => refresh(), retry, loadMore, sort, pagination, compare }
+  return { task, rows, counts, order, loading, error, warning, hasMore, showLoadMore, appending, refreshing, refresh: () => refresh(), retry, loadMore, sort, pagination, compare }
 }

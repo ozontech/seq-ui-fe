@@ -109,8 +109,8 @@ export const MassExportForm = defineComponent({
                   {state.formError.value && <span role="alert" class="text-destructive">{state.formError.value}</span>}
                   <div class="flex justify-end gap-2">
                     <Button variant="outline" {...{ type: 'button' }} disabled={busy} whenClick={state.close}>Cancel</Button>
-                    <Button {...{ type: 'submit' }} disabled={!state.validation.value?.body || state.busy.value}>
-                      {busy ? 'Creating…' : 'Create export'}
+                    <Button {...{ type: 'submit' }} loading={busy} disabled={!state.validation.value?.body || state.busy.value}>
+                      Create export
                     </Button>
                   </div>
                 </form>

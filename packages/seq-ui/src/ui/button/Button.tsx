@@ -1,3 +1,4 @@
+import { LoaderCircle } from "lucide-vue-next"
 import type { PrimitiveProps } from "reka-ui"
 import { defineComponent, type HTMLAttributes } from "vue"
 import type { ButtonVariants } from "./variants"
@@ -14,6 +15,7 @@ interface Props extends PrimitiveProps {
 }
 
 const props = {
+  loading: prop<boolean>().optional(),
   disabled: prop<boolean>().optional(),
   variant: prop<Props['variant']>().optional(),
   size: prop<Props['size']>().optional(),
@@ -32,12 +34,22 @@ export const Button = defineComponent({
         data-slot="button"
         as={props.as}
         asChild={props.asChild}
-        class={cn('cursor-pointer', buttonVariants({ variant: props.variant, size: props.size }), props.class)}
+        aria-busy={props.loading}
+        class={cn('cursor-pointer', props.loading != null && 'relative group/busy', buttonVariants({ variant: props.variant, size: props.size }), props.class)}
         //@ts-expect-error interface doesn't have this field
         disabled={props.disabled}
         {...{ onclick: props.whenClick }}
       >
-        {slots.default?.()}
+        {props.loading == null || props.asChild ? slots.default?.() : (
+          <>
+            <span class="inline-flex items-center gap-1.5 transition-opacity duration-150 group-aria-busy/busy:opacity-0 motion-reduce:transition-none">
+              {slots.default?.()}
+            </span>
+            <span aria-hidden="true" class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-aria-busy/busy:opacity-100 motion-reduce:transition-none">
+              <LoaderCircle class="size-4 group-aria-busy/busy:motion-safe:animate-spin" />
+            </span>
+          </>
+        )}
       </Primitive>
     )
   }

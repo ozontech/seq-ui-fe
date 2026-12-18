@@ -33,7 +33,7 @@ import {
   TagsInputItemText,
 } from "#seq-ui-kit";
 import { AGGREGATION_TYPES } from "#seq-ui/constants/aggregation";
-import { Check, ChevronsUpDown } from "lucide-vue-next";
+import { Check, ChevronsUpDown, LoaderCircle } from "lucide-vue-next";
 import { supportsFunction } from '#seq-ui/composables/search/widget-config'
 import { metricForm, validateQuantile } from "./helpers";
 
@@ -42,6 +42,7 @@ const props = {
   errors: prop<AggregationFormErrors>().required(),
   functions: prop<string[]>().required(),
   fields: prop<string[]>().required(),
+  fieldsLoading: Boolean,
   whenChange: prop<(form: AggregationForm) => void>().required(),
 }
 
@@ -55,6 +56,7 @@ const MetricInputs = defineComponent({
     type: prop<AggregationShowType>().required(),
     functions: props.functions,
     fields: props.fields,
+    fieldsLoading: props.fieldsLoading,
     whenChange: prop<(form: MetricForm) => void>().required(),
   },
   setup(props) {
@@ -78,12 +80,14 @@ const MetricInputs = defineComponent({
             placeholder={placeholder}
           />
           <ComboboxTrigger class="absolute end-0 inset-y-0 flex items-center justify-center px-3">
-            <ChevronsUpDown class="size-4 text-muted-foreground" />
+            {props.fieldsLoading
+              ? <LoaderCircle aria-label="Loading fields" class="size-4 text-muted-foreground motion-safe:animate-spin" />
+              : <ChevronsUpDown class="size-4 text-muted-foreground" />}
           </ComboboxTrigger>
         </ComboboxAnchor>
         <ComboboxList class="w-[var(--reka-popper-anchor-width)]">
           <ComboboxEmpty>
-            No items found.
+            {props.fieldsLoading ? 'Loading fields…' : 'No items found.'}
           </ComboboxEmpty>
           <ComboboxGroup>
             {options.map(item => (
@@ -208,8 +212,8 @@ export const AggregationDrawerContent = defineComponent({
     }
 
     return () => {
-      const { form, functions, fields, errors } = props
-      const shared = { functions, fields, type: form.type }
+      const { form, functions, fields, errors, fieldsLoading } = props
+      const shared = { functions, fields, type: form.type, fieldsLoading }
       return (
         <div class="flex flex-col gap-4">
           <Tabs value={form.type} whenChange={changeType}>

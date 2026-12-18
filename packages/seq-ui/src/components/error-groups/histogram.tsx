@@ -1,6 +1,4 @@
-import { RequestError } from '#seq-ui/components/request-error'
 import { computed, defineComponent, ref, watch } from 'vue'
-import { Button } from '#seq-ui-kit'
 import { prop } from '#seq-ui/lib/prop-types'
 import { getErrorGroupsApi } from '#seq-ui/api/services/error-groups'
 import { useGroupRequest } from '#seq-ui/composables/error-groups/request'
@@ -50,14 +48,16 @@ export const ErrorHistogram = defineComponent({
 
     return () => props.request && (
       <Widget renderTitle={() => <span class="font-semibold">Error occurrences</span>} fullscreenable whenRefresh={retry}>
-        {loading.value ? <div role="status">Loading histogram…</div>
-          : error.value ? <RequestError message={`Could not load histogram. ${error.value}`}>
-            <Button variant="secondary" whenClick={retry}>Retry</Button>
-          </RequestError>
-          : <>
-            {!!rejectedZoom.value && <p role="alert">{PERIOD_ERROR}</p>}
-            <Histogram key={rejectedZoom.value} data={points.value} timeParams={timeParams.value} whenZoom={zoom} />
-          </>}
+        {!!rejectedZoom.value && <p role="alert">{PERIOD_ERROR}</p>}
+        <Histogram
+          key={rejectedZoom.value}
+          data={points.value}
+          timeParams={timeParams.value}
+          isLoading={loading.value}
+          error={error.value ? `Could not load histogram. ${error.value}` : undefined}
+          whenRetry={retry}
+          whenZoom={zoom}
+        />
       </Widget>
     )
   },

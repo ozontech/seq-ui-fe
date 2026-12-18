@@ -8,7 +8,7 @@ import { prop } from '#seq-ui/lib/prop-types'
 import type { ComparedLog, LogCompare as CompareState } from '#seq-ui/composables/search/use-log-compare'
 import {
   Button, Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle,
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '#seq-ui-kit'
 import { changedSpan, compareLogFields } from './diff'
 
@@ -38,7 +38,7 @@ export const LogCompare = defineComponent({
       <TableHead key={item.id} class="whitespace-normal break-all align-top py-2">
         <div class="font-medium text-foreground">{index ? 'Second' : 'First'} log</div>
         <code>{item.id}</code>
-        {item.loading && <div role="status">Loading log…</div>}
+        {item.loading && <span class="sr-only" role="status">Loading log…</span>}
         {item.error && (
           <div role="alert" class="mt-2 flex flex-wrap items-center gap-2 break-normal">
             {item.error === 'not-found' ? 'Log not found.' : 'Could not load log.'}
@@ -50,6 +50,9 @@ export const LogCompare = defineComponent({
     )
 
     function renderValue(key: string, text: string | undefined, index: number, changed: boolean, span?: ReturnType<typeof changedSpan>) {
+      if (selected.value[index]?.loading) {
+        return <TableCell><Skeleton class="h-4 w-3/4" /></TableCell>
+      }
       const tone = index ? 'bg-emerald-500/10' : 'bg-rose-500/10'
       const highlight = index ? 'bg-emerald-500/30' : 'bg-rose-500/30'
       const end = text && span ? text.length - span.end : 0
@@ -78,17 +81,26 @@ export const LogCompare = defineComponent({
     return () => (
       <>
         {selected.value.length > 0 && (
-          <div class="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b bg-background py-2">
-            <span role="status" class="text-sm">{selected.value.length} of 2 logs selected</span>
-            <Button size="sm" disabled={selected.value.length < 2}
-              whenClick={() => props.compare.setOpen(true)}>
-              <Columns2 aria-hidden="true" /> Compare logs
+          <div class="flex items-center gap-1">
+            <span role="status" class="sr-only">{selected.value.length} of 2 logs selected</span>
+            {selected.value.length === 1 && <span class="text-xs text-muted-foreground max-sm:sr-only">Select one more log</span>}
+            <div class="relative" title={selected.value.length === 1 ? 'Select one more log' : 'Compare logs'}>
+              <Button size="icon" class="size-8" variant="secondary" disabled={selected.value.length < 2}
+                aria-label="Compare logs" whenClick={() => props.compare.setOpen(true)}>
+                <Columns2 aria-hidden="true" />
+              </Button>
+              <span aria-hidden="true" class="pointer-events-none absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                {selected.value.length}<span class="sm:hidden">/2</span>
+              </span>
+            </div>
+            <Button size="icon" class="size-8 text-muted-foreground" variant="ghost"
+              aria-label="Clear comparison" {...{ title: 'Clear comparison' }} whenClick={props.compare.reset}>
+              <X aria-hidden="true" />
             </Button>
-            {clearButton()}
           </div>
         )}
         <Drawer open={props.compare.isOpen.value} direction="top" whenOpenChange={props.compare.setOpen}>
-          <DrawerContent class="mx-auto w-[1120px] max-w-full">
+          <DrawerContent class="mx-auto h-[min(80dvh,36rem)] w-[1120px] max-w-full">
             <DrawerHeader class="flex-row items-center justify-between gap-3">
               <div>
                 <DrawerTitle>Compare logs</DrawerTitle>
@@ -110,6 +122,13 @@ export const LogCompare = defineComponent({
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {!rows.value.length && selected.value.some(item => item.loading) && Array.from({ length: 5 }, (_, i) => (
+                  <TableRow key={i} aria-hidden="true">
+                    <TableCell><Skeleton class="my-3 h-4 w-2/3" /></TableCell>
+                    <TableCell><Skeleton class="h-4 w-3/4" /></TableCell>
+                    <TableCell><Skeleton class="h-4 w-3/4" /></TableCell>
+                  </TableRow>
+                ))}
                 {rows.value.map(({ key, left, right, status }) => {
                   const changed = status !== 'Same' && status !== 'Unavailable'
                   const span = status === 'Changed' && left && right ? changedSpan(left, right) : undefined

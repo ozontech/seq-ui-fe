@@ -5,6 +5,7 @@ import { prop } from '#seq-ui/lib/prop-types'
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton } from '#seq-ui-kit'
 
 import styles from './aggregation.module.css'
+import chartStyles from './chart.module.css'
 import { AggregationTable } from './table'
 import { aggregationDownload, SERIES_LIMIT } from './data'
 import { widgetLabel } from '#seq-ui/helpers/widget-series'
@@ -17,7 +18,7 @@ import { SeqapiV1AggregationFuncDto } from '#seq-ui/api/generated/seq-ui-server'
 import type { Aggregation, AggregationMetric, SaveAggregationBody } from '#seq-ui/types/aggregations'
 import { Messages } from '#seq-ui/components/shared/messages'
 import { formatNumber } from '#seq-ui/helpers/format-number'
-import { Loader, Info } from 'lucide-vue-next'
+import { Info } from 'lucide-vue-next'
 import { AggregationPieChart } from '#seq-ui/components/aggregations/pie-chart'
 import { isTimeseriesAggregation } from '#seq-ui/helpers/aggregations'
 import { AggregationLinearChart } from '#seq-ui/components/aggregations/linear-chart'
@@ -26,6 +27,8 @@ import type { Duration } from '#seq-ui/types/duration'
 
 export const aggregationItemProps = {
   widgetId: prop<string>().optional(),
+  preview: prop<boolean>().optional(false),
+  previewRows: prop<number>().optional(),
   widgetName: prop<string>().optional(),
   secondary: prop<AggregationMetric>().optional(),
   width: prop<number>().optional(),
@@ -78,6 +81,11 @@ export const AggregationItem = defineComponent({
       ? aggregationDownload(name.value, props.data, props)
       : undefined)
     const isLoading = computed(() => !props.firstSearch && props.data === undefined && !props.error)
+    const content = ref<HTMLDivElement>()
+    const previewHeight = ref<number>()
+    watch(isLoading, loading => {
+      previewHeight.value = loading && props.preview ? content.value?.getBoundingClientRect().height : undefined
+    })
     const series = computed(() => {
       if (!isTimeseriesAggregation(props.data)) return
       return showAll.value ? props.data : props.data.slice(0, SERIES_LIMIT)
@@ -85,7 +93,7 @@ export const AggregationItem = defineComponent({
 
     const renderCount = () => (
       <span class={styles.total}>
-        { isLoading.value ? <Skeleton class="width-[40px]"/> : props.data && formatNumber(props.data.length) }
+        { isLoading.value ? <Skeleton class="inline-block h-3 w-5"/> : props.data && formatNumber(props.data.length) }
       </span>
     )
 
@@ -107,13 +115,33 @@ export const AggregationItem = defineComponent({
       </div>
     )
 
-    const renderLoader = () => {
-      return (
-        <div class={styles.loader}>
-          <Loader class={styles.spinner}/> Loading...
-        </div>
-      )
-    }
+    const renderLoader = () => (
+      <>
+        <span role="status" class="sr-only">Loading aggregation…</span>
+        {props.showType === 'table' ? renderTable() : props.showType === 'chart' ? (
+          <div aria-hidden="true" class={chartStyles.container}>
+            <svg class="size-full text-primary/10 motion-safe:animate-pulse" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="45" fill="currentColor" />
+              <path d="M50 5 V50 L89 72" fill="none" class="stroke-card" />
+            </svg>
+            <div class="grid gap-3">
+              {Array.from({ length: 5 }, (_, i) => (
+                <div key={i} class="flex gap-2"><Skeleton class="size-3 rounded-full" /><Skeleton class="h-3 w-2/3" /></div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div class="flex h-full min-h-0 flex-col gap-3" aria-hidden="true">
+            <Skeleton class="h-8 w-28 shrink-0" />
+            <svg class="min-h-0 w-full flex-1 text-muted-foreground/25 motion-safe:animate-pulse" viewBox="0 0 400 140" preserveAspectRatio="none">
+              <path d="M0 100 L40 80 L65 92 L100 61 L130 78 L170 30 L205 59 L230 42 L265 90 L315 66 L350 75 L400 28"
+                stroke="currentColor" stroke-width="5" stroke-linejoin="round" fill="none" vector-effect="non-scaling-stroke" />
+            </svg>
+            <Skeleton class="h-4 w-2/3 shrink-0" />
+          </div>
+        )}
+      </>
+    )
 
     const renderEmpty = () => {
       return (
@@ -131,6 +159,7 @@ export const AggregationItem = defineComponent({
       return (
         <AggregationTable
           isLoading={isLoading.value}
+          skeletonRows={props.preview && !previewHeight.value ? Math.min(6, props.previewRows || 1) : 6}
           total={props.total}
           data={props.data}
           fn={props.fn}
@@ -242,7 +271,8 @@ export const AggregationItem = defineComponent({
         whenMoveDown={props.whenMoveDown}
         whenDelete={props.whenDelete}
       >
-        <div class={styles[props.showType === 'chart' ? 'pie-chart' : props.showType]}>
+        <div ref={content} class={[styles[props.showType === 'chart' ? 'pie-chart' : props.showType], props.preview && styles.preview]}
+          style={previewHeight.value ? { height: previewHeight.value + 'px' } : undefined}>
           {props.warning && !props.error && renderWarning(props.warning)}
           { renderContent() }
         </div>

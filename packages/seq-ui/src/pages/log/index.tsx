@@ -1,3 +1,4 @@
+import { LoadingPanel } from '#seq-ui/components/loading-panel'
 import { RequestError } from '#seq-ui/components/request-error'
 import { defineComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -37,7 +38,7 @@ export default defineComponent({
       const result = state.value
       switch (result.status) {
         case 'loading':
-          return <div role="status">Loading log…</div>
+          return null
         case 'not-found':
           return <NotFound />
         case 'error':
@@ -60,7 +61,9 @@ export default defineComponent({
     return () => (
       <div class="seq-ui flex min-w-0 flex-col gap-5">
         <PageHeader />
-        {renderContent()}
+        <LoadingPanel kind="log" loading={state.value.status === 'loading'} label="Loading log…">
+          {renderContent()}
+        </LoadingPanel>
       </div>
     )
   },

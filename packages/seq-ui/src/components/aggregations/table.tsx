@@ -4,6 +4,7 @@ import { prop } from '#seq-ui/lib/prop-types'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import type { VirtualItem } from '@tanstack/vue-virtual'
 
+import { Skeleton } from '#seq-ui-kit'
 import { Messages } from '../shared/messages'
 import { QueryValueActions } from '../log-field/query-value-actions'
 
@@ -27,6 +28,7 @@ export const AggregationTable = defineComponent({
 	props: {
 		total: prop<number>().optional(),
 		isLoading: prop<boolean>().optional(false),
+		skeletonRows: prop<number>().optional(6),
 		quantiles: prop<string[]>().optional([]),
 		field: prop<string>().required(),
 		groupBy: prop<string>().required(),
@@ -63,7 +65,7 @@ export const AggregationTable = defineComponent({
 		const rowVirtualizer = useVirtualizer(computed(() => ({
 			count: props.data?.length || 0,
 			getScrollElement: () => parentRef.value,
-			estimateSize: () => 32,
+			estimateSize: () => 36,
 			overscan: 3,
 		})))
 
@@ -77,31 +79,20 @@ export const AggregationTable = defineComponent({
 		const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems())
 		const totalSize = computed(() => rowVirtualizer.value.getTotalSize())
 
-		const renderSkeletons = () => {
-			return (
-				props.isLoading &&
-					Array.from({ length: 5 }).map((_, idx) => (
-						<div
-							class={[
-								rowStyles.tableRow, {
-									[rowStyles.validQuantiles]: hasValidQuantiles.value,
-									[rowStyles.noValidQuantiles]: !hasValidQuantiles.value,
-								},
-							]}
-							style={{
-								opacity: 1 - 0.1 * idx,
-								'--quantiles': props.quantiles.length,
-							}}
-							key={`skeleton-${idx}`}
-						>
-							{/* <SkeletonText width="90%"/>
-							{props.quantiles.map((_, id) => <SkeletonText key={id} class={styles.alignRight}/>)}
-							<SkeletonText class={styles.alignRight}/>
-							<SkeletonText width="90%" class={styles.alignRight}/> */}
-						</div>
-					))
-			)
-		}
+		const renderSkeletons = () => (
+			<div aria-hidden="true" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+				{Array.from({ length: props.skeletonRows }, (_, index) => (
+					<div key={index} class={[rowStyles.tableRow, 'shrink-0', hasValidQuantiles.value
+						? rowStyles.validQuantiles : rowStyles.noValidQuantiles]}
+						style={{ '--quantiles': props.quantiles.length }}>
+						<Skeleton class="my-1 h-3 w-2/3" />
+						{validQuantiles.value.map((_, i) => <Skeleton key={i} class="my-1 h-3" />)}
+						<Skeleton class="my-1 h-3 w-8 justify-self-end" />
+						<Skeleton class="my-1 h-3 w-1/2 justify-self-end" />
+					</div>
+				))}
+			</div>
+		)
 
 		const renderHeader = () => (
 			<div
@@ -211,9 +202,10 @@ export const AggregationTable = defineComponent({
 			return (
 				<>
 					{renderHeader()}
-					{renderSkeletons()}
-					{renderTableBody()}
-					{renderInterval()}
+					{props.isLoading ? renderSkeletons() : renderTableBody()}
+					{props.isLoading
+						? <div class={styles.interval}><Skeleton class="mb-1 h-3 w-28" /></div>
+						: renderInterval()}
 				</>
 			)
 		}

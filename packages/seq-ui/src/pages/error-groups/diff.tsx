@@ -1,3 +1,4 @@
+import { LoadingPanel } from '#seq-ui/components/loading-panel'
 import { computed, defineComponent, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeftRight } from 'lucide-vue-next'
@@ -145,9 +146,11 @@ export default defineComponent({
                 description="Both releases will be removed. The service and filters will stay selected."
                 confirmLabel="Clear" whenConfirm={clear} whenCancel={() => { confirmClear.value = false }} />
             </div>
-            {visible.value.length > 0 ? renderTable() : !!report.groups.value.length && !report.hasMore.value && (
-              <p role="status">No groups unique to one release.</p>
-            )}
+            <LoadingPanel loading={report.loading.value && !report.groups.value.length} label="Loading groups…">
+              {visible.value.length > 0 ? renderTable() : !!report.groups.value.length && !report.hasMore.value && (
+                <p role="status">No groups unique to one release.</p>
+              )}
+            </LoadingPanel>
             {reportFooter(report, visible.value.length)}
           </>
         )}

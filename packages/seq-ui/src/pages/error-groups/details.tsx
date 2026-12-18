@@ -1,3 +1,4 @@
+import { LoadingPanel } from '#seq-ui/components/loading-panel'
 import { RequestError } from '#seq-ui/components/request-error'
 import { computed, defineComponent } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
@@ -70,11 +71,13 @@ export default defineComponent({
             <Button variant="outline" whenClick={copy}>Copy link</Button>
           </div>
           <ErrorFilters key={id.value} value={filters.value} whenApply={apply} groupId={id.value} details={data.value} />
-          {loading.value ? <p role="status">Loading error group…</p>
-            : error.value ? <RequestError message={`Could not load error group. ${error.value}`}>
+          <LoadingPanel kind="summary" loading={loading.value} label="Loading error group…">
+            {error.value ? <RequestError message={`Could not load error group. ${error.value}`}>
               <Button variant="outline" whenClick={retry}>Retry</Button>
             </RequestError>
-            : data.value?.group_hash === id.value ? summary(data.value) : <p role="status">Error group not found.</p>}
+            : data.value?.group_hash === id.value ? <div class="grid gap-5">{summary(data.value)}</div>
+            : <p role="status">Error group not found.</p>}
+          </LoadingPanel>
           <div class="flex flex-wrap items-end gap-3">
             <ErrorPeriod value={period.value} whenChange={value => change(periodQuery(value))} />
             <p class="text-sm text-muted-foreground">The period applies only to the chart.</p>

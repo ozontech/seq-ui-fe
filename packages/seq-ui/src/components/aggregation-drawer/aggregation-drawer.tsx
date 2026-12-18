@@ -25,6 +25,7 @@ export const aggregationDrawerProps = {
   index: prop<number>().required(),
   open: prop<boolean>().required(),
   fields: prop<string[]>().required(),
+  fieldsLoading: Boolean,
   functions: prop<SeqapiV1AggregationFuncDto[]>().required(),
   aggregation: prop<Aggregation>().optional(),
   isQueryChangeable: prop<boolean>().optional(false),
@@ -93,14 +94,16 @@ export const AggregationDrawer = defineComponent({
     )
 
     const renderContent = () => (
-      <div class="px-4">
+      <div class="flex shrink-0 flex-col gap-4 px-4">
         <AggregationDrawerContent
           form={form.value}
           errors={invalid.value ? errors.value : {}}
           functions={props.functions}
           fields={props.fields}
+          fieldsLoading={props.fieldsLoading}
           whenChange={whenChangeForm}
         />
+        {props.renderPreview?.()}
       </div>
     )
 
@@ -132,7 +135,6 @@ export const AggregationDrawer = defineComponent({
         <DrawerContent class="w-[650px] max-w-full mx-[auto] max-h-[90vh] overflow-y-auto">
           {renderHeader()}
           {renderContent()}
-          {props.renderPreview?.()}
           {renderFooter()}
         </DrawerContent>
       </Drawer>

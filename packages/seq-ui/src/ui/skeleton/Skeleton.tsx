@@ -12,7 +12,7 @@ export const Skeleton = defineComponent({
     return () => (
       <div
         data-slot="skeleton"
-        class={cn('animate-pulse rounded-md bg-primary/10', props.class)}
+        class={cn('motion-safe:animate-pulse rounded-md bg-primary/10', props.class)}
       />
     )
   }

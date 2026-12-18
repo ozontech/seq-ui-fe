@@ -2,6 +2,8 @@ import { prop } from "#seq-ui/lib/prop-types";
 import { computed, defineComponent, ref } from "vue";
 import { HistogramChart, type ChartRenderTooltip, type HistogramChartProps } from '#seq-ui/vendor/charts'
 import { chartSelection } from '#seq-ui/helpers/chart-selection'
+import { RequestError } from '#seq-ui/components/request-error'
+import { Button, Skeleton } from '#seq-ui-kit'
 import { useDark, useElementSize } from "@vueuse/core";
 import { useTimezoneStore } from '#seq-ui/stores/timezone'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -10,7 +12,29 @@ import { secondsToMilliseconds } from 'date-fns'
 const props = {
   data: prop<HistogramChartProps['data']['dataset']>().required(),
   timeParams: prop<HistogramChartProps['timeParams']>().optional(),
+  isLoading: Boolean,
+  error: prop<string>().optional(),
+  whenRetry: prop<() => void>().optional(),
   whenZoom: prop<(from: number, to: number) => void>().required(),
+}
+
+// Keep the silhouette stable across renders, independent of the actual counts.
+const skeletonHeights = [34, 48, 44, 60, 52, 68, 82, 66, 54, 62, 46, 40, 56, 72, 58, 44, 50]
+
+function renderSkeleton(scale: HistogramChartProps['timeParams']) {
+  // The chart includes both ends of its time axis. Some sources only send the step with the response.
+  const count = scale && scale.step > 0 ? Math.floor((scale.max - scale.min) / scale.step) + 1 : 30
+  return (
+    <div role="status" class="box-border h-full pt-5 pr-6 pb-12 pl-12">
+      <span class="sr-only">Loading histogram…</span>
+      <div aria-hidden="true" class="grid h-full auto-cols-fr grid-flow-col items-end justify-items-center border-b border-border">
+        {Array.from({ length: Math.min(count, 120) }, (_, index) => (
+          <Skeleton key={index} class="w-4/5 rounded-t-sm rounded-b-none motion-reduce:animate-none"
+            style={{ height: skeletonHeights[index % skeletonHeights.length] + '%', animationDelay: -index * 70 + 'ms' }} />
+        ))}
+      </div>
+    </div>
+  )
 }
 
 export const Histogram = defineComponent({
@@ -60,10 +84,22 @@ export const Histogram = defineComponent({
       />
     )
 
-    return () => props.data.length ? (
+    function renderContent() {
+      if (props.isLoading) return renderSkeleton(props.timeParams)
+      if (props.error) return (
+        <div class="flex h-full overflow-auto">
+          <RequestError message={props.error}>
+            {props.whenRetry && <Button variant="secondary" whenClick={props.whenRetry}>Retry</Button>}
+          </RequestError>
+        </div>
+      )
+      return props.data.length ? renderHistogram() : renderPlaceholder()
+    }
+
+    return () => (
       <div ref={container} class="min-w-0 overflow-hidden" style={{ height: 'var(--seq-widget-content-height, 300px)' }}>
-        {renderHistogram()}
+        {renderContent()}
       </div>
-    ) : renderPlaceholder()
+    )
   }
 })

@@ -56,15 +56,15 @@ export const MassExportTable = defineComponent({
           </TableCell>
           <TableCell>
             <div class="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" disabled={disabled} whenClick={() => state.check(id)}>
-                {pending === 'check' ? 'Refreshing…' : 'Refresh'}
+              <Button loading={pending === 'check'} variant="outline" size="sm" disabled={disabled} whenClick={() => state.check(id)}>
+                Refresh
               </Button>
               {status === 'START' && <>
-                <Button variant="outline" size="sm" disabled={disabled || state.writing.value} whenClick={() => state.requestCancel(id)}>
-                  {pending === 'cancel' ? 'Canceling…' : 'Cancel'}
+                <Button loading={pending === 'cancel'} variant="outline" size="sm" disabled={disabled || state.writing.value} whenClick={() => state.requestCancel(id)}>
+                  Cancel
                 </Button>
-                <Button variant="outline" size="sm" disabled={disabled || state.writing.value} whenClick={() => state.restore(id)}>
-                  {pending === 'restore' ? 'Restoring…' : 'Restore'}
+                <Button loading={pending === 'restore'} variant="outline" size="sm" disabled={disabled || state.writing.value} whenClick={() => state.restore(id)}>
+                  Restore
                 </Button>
               </>}
             </div>

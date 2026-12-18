@@ -45,10 +45,13 @@ test('anonymous sessions cannot start, list or fetch delayed requests', async ({
 
 test('background submission uses the executed search, its exact window and widgets, then opens the saved result', async ({ page }) => {
   const tasks: Request[] = []
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
   const searches: Request[] = []
   page.on('request', req => { if (req.url().endsWith('/search')) searches.push(req) })
-  await page.route(api + 'start', route => {
+  await page.route(api + 'start', async route => {
     tasks.push(route.request())
+    await gate
     return route.fulfill({ json: { search_id: id } })
   })
   const config = { fn: 'count', field: 'service', showType: 'chart', width: 5, height: 380 }
@@ -64,7 +67,12 @@ test('background submission uses the executed search, its exact window and widge
   const submit = dialog.getByRole('button', { name: 'Start request' })
   await expect(submit).toBeDisabled()
   await dialog.getByLabel('Retention (days)').fill('2')
+  const before = await dialog.boundingBox()
   await submit.click()
+  await expect(submit).toHaveAttribute('aria-busy', 'true')
+  await expect(dialog.locator('.cm-content')).toBeVisible()
+  expect(await dialog.boundingBox()).toEqual(before)
+  release()
   await expect(page).toHaveURL('/seq/delayed-requests/' + id + '?env=demo')
   await expect(page.getByText('Completed', { exact: true })).toBeVisible()
   expect(tasks).toHaveLength(1)

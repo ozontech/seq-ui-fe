@@ -35,12 +35,12 @@ export const DelayedActions = defineComponent({
       <div class="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" disabled={disabled.value} whenClick={copyLink}>Copy link</Button>
         {props.status === 'in_progress' && (
-          <Button size="sm" variant="outline" disabled={disabled.value} whenClick={() => { dialog.value = 'cancel' }}>
-            {pending.value === 'cancel' ? 'Canceling…' : 'Cancel'}
+          <Button loading={pending.value === 'cancel'} size="sm" variant="outline" disabled={disabled.value} whenClick={() => { dialog.value = 'cancel' }}>
+            Cancel
           </Button>
         )}
-        <Button size="sm" variant="outline" disabled={disabled.value} whenClick={() => { dialog.value = 'delete' }}>
-          {pending.value === 'delete' ? 'Deleting…' : 'Delete'}
+        <Button loading={pending.value === 'delete'} size="sm" variant="outline" disabled={disabled.value} whenClick={() => { dialog.value = 'delete' }}>
+          Delete
         </Button>
         {error.value && <span class="text-sm whitespace-normal text-destructive" role="alert">{error.value}</span>}
         <ConfirmDialog open={!!dialog.value}

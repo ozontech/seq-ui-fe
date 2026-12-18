@@ -1,3 +1,4 @@
+import { LoadingPanel } from '#seq-ui/components/loading-panel'
 import { RequestError } from '#seq-ui/components/request-error'
 import { computed, defineComponent, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -127,41 +128,42 @@ export default defineComponent({
         <PageHeader />
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h1 class="m-0 text-2xl font-semibold">Delayed requests</h1>
-          <Button variant="outline" disabled={list.loading.value} whenClick={list.refresh}>Refresh</Button>
+          <Button variant="outline" loading={list.mode.value === 'refresh'} disabled={list.loading.value} whenClick={list.refresh}>Refresh</Button>
         </div>
         {renderFilters()}
         {list.warning.value && <div role="status">{list.warning.value}</div>}
-        {!!visible.value.length && (
-          <div class="rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Query</TableHead>
-                  <TableHead>Owner</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead class="text-right">Disk usage</TableHead>
-                  <TableHead>Started</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>{visible.value.map(renderRow)}</TableBody>
-            </Table>
-          </div>
-        )}
+        <LoadingPanel loading={list.loading.value && !list.items.value.length} label="Loading requests…">
+          {!!visible.value.length && (
+            <div class="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Query</TableHead>
+                    <TableHead>Owner</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead class="text-right">Disk usage</TableHead>
+                    <TableHead>Started</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>{visible.value.map(renderRow)}</TableBody>
+              </Table>
+            </div>
+          )}
+        </LoadingPanel>
         {list.error.value ? (
           <RequestError message={list.error.value}>
             <Button variant="outline" whenClick={list.retry}>Retry</Button>
           </RequestError>
-        ) : (
+        ) : (!list.loading.value || !!list.items.value.length) && (
           <div class="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
             <span role="status">
-              {list.mode.value && list.mode.value !== 'poll' ? 'Loading requests…'
-                : !list.items.value.length ? 'No delayed requests found.'
+              {!list.items.value.length ? 'No delayed requests found.'
                 : !visible.value.length ? 'No matches in the loaded requests.'
                 : filters.value.search ? `${visible.value.length} matches in ${list.items.value.length} loaded requests`
                 : `Loaded ${list.items.value.length} requests`}
             </span>
-            {list.hasMore.value && <Button variant="outline" disabled={list.loading.value} whenClick={list.loadMore}>Load more</Button>}
+            {list.hasMore.value && <Button variant="outline" loading={list.mode.value === 'more'} disabled={list.loading.value} whenClick={list.loadMore}>Load more</Button>}
           </div>
         )}
       </div>

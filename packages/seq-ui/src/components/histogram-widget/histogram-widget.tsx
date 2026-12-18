@@ -1,8 +1,6 @@
-import { RequestError } from '#seq-ui/components/request-error'
 import { defineComponent, type ExtractPublicPropTypes } from 'vue'
 import { prop } from '#seq-ui/lib/prop-types'
 
-import { Button } from '#seq-ui-kit'
 import { Widget } from '../widget'
 import { Histogram } from '../histogram'
 import { histogramTitle } from './title'
@@ -35,17 +33,14 @@ export const HistogramWidget = defineComponent({
         whenRefresh={props.whenRefresh}
         whenDelete={props.whenClose}
       >
-        {props.isLoading ? <div role="status">Loading histogram…</div> : props.error ? (
-          <RequestError message="Could not load histogram.">
-            {props.whenRefresh && <Button variant="secondary" whenClick={props.whenRefresh}>Retry</Button>}
-          </RequestError>
-        ) : (
-          <Histogram
-            timeParams={props.timeParams}
-            data={props.data}
-            whenZoom={props.whenZoom}
-          />
-        )}
+        <Histogram
+          timeParams={props.timeParams}
+          data={props.data}
+          isLoading={props.isLoading}
+          error={props.error ? 'Could not load histogram.' : undefined}
+          whenRetry={props.whenRefresh}
+          whenZoom={props.whenZoom}
+        />
       </Widget>
     )
   },

@@ -22,7 +22,7 @@ export default defineComponent({
 
     function options() {
       return (
-        <div class="grid min-w-0 gap-4">
+        <div inert={state.pending.value || !!state.createdId.value} class="grid min-w-0 gap-4 inert:opacity-60">
           <div class="grid min-w-0 gap-1">
             <span class="font-medium">Query</span>
             <ExpressionInput value={form.query} placeholder="All logs"
@@ -78,12 +78,11 @@ export default defineComponent({
 
     return () => editor.open.value ? (
       <AggregationDrawer
-        open index={editor.index.value} aggregation={editor.selected.value}
+        open fieldsLoading={editor.loading.value} index={editor.index.value} aggregation={editor.selected.value}
         isEditing={!!editor.selected.value} fields={editor.fields.value} functions={editor.functions}
         whenOpenChange={open => { if (!open) editor.close() }} whenSave={editor.save}
         renderPreview={() => (
-          <div class="px-4 text-sm text-muted-foreground">
-            {editor.loading.value && <span role="status">Loading fields…</span>}
+          <div class="text-sm text-muted-foreground empty:hidden">
             {editor.error.value && <span role="alert">{editor.error.value}</span>}
           </div>
         )}
@@ -102,12 +101,13 @@ export default defineComponent({
                 Run a separate search in the background. Keep results for 1 to 5 days.
               </DialogDescription>
             </div>
-            {state.pending.value ? <div role="status">Starting request…</div> : !state.createdId.value && options()}
+            {options()}
+            {state.pending.value && <span class="sr-only" role="status">Starting request…</span>}
             {state.error.value && <p class="m-0 text-destructive" role="alert">{state.error.value}</p>}
             <div class="flex flex-wrap justify-end gap-2">
               <Button variant="outline" disabled={state.pending.value} whenClick={state.close}>Cancel</Button>
-              <Button disabled={state.pending.value || !!state.invalid.value} whenClick={state.submit}>
-                <Clock aria-hidden="true" />{state.createdId.value ? 'Open result' : 'Start request'}
+              <Button loading={state.pending.value} disabled={state.pending.value || !!state.invalid.value} whenClick={state.submit}>
+                <Clock aria-hidden="true" />{state.createdId.value && !state.pending.value ? 'Open result' : 'Start request'}
               </Button>
             </div>
           </DialogContent>

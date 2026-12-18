@@ -60,8 +60,10 @@ export const AggregationList = defineComponent({
       return (
         <AggregationWidget
           {...config}
-          key={id}
+          key={props.preview ? config.showType : id}
           widgetId={id}
+          preview={props.preview}
+          previewRows={props.preview ? state.aggregationsData.value[state.aggregationEditIndex.value]?.length : undefined}
           index={index}
           gridColumns={columns.value}
           error={result?.error ?? null}

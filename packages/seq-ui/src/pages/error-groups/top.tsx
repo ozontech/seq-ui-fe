@@ -1,3 +1,4 @@
+import { LoadingPanel } from '#seq-ui/components/loading-panel'
 import { computed, defineComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '#seq-ui-kit'
@@ -52,32 +53,34 @@ export default defineComponent({
           </form>
         </div>
         <ErrorHistogram request={params.value} whenZoom={zoom} />
-        {!!report.groups.value.length && (
-          <div class="rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead class="w-12">Rank</TableHead>
-                  <TableHead>Error group</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead class="text-right">Occurrences</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {report.groups.value.map((group, i) => (
-                  <TableRow key={group.hash + ':' + group.source}>
-                    <TableCell class="tabular-nums text-muted-foreground">{i + 1}</TableCell>
-                    <TableCell class="max-w-xl whitespace-normal wrap-anywhere">
-                      {groupLink(group, { ...scope.value, ...periodQuery(period.value), returnTo: route.fullPath })}
-                    </TableCell>
-                    <TableCell>{group.source || '—'}</TableCell>
-                    <TableCell class="text-right tabular-nums">{group.seen_total?.toLocaleString('en') ?? '—'}</TableCell>
+        <LoadingPanel loading={report.loading.value && !report.groups.value.length} label="Loading groups…">
+          {!!report.groups.value.length && (
+            <div class="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead class="w-12">Rank</TableHead>
+                    <TableHead>Error group</TableHead>
+                    <TableHead>Source</TableHead>
+                    <TableHead class="text-right">Occurrences</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+                </TableHeader>
+                <TableBody>
+                  {report.groups.value.map((group, i) => (
+                    <TableRow key={group.hash + ':' + group.source}>
+                      <TableCell class="tabular-nums text-muted-foreground">{i + 1}</TableCell>
+                      <TableCell class="max-w-xl whitespace-normal wrap-anywhere">
+                        {groupLink(group, { ...scope.value, ...periodQuery(period.value), returnTo: route.fullPath })}
+                      </TableCell>
+                      <TableCell>{group.source || '—'}</TableCell>
+                      <TableCell class="text-right tabular-nums">{group.seen_total?.toLocaleString('en') ?? '—'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </LoadingPanel>
         {params.value && reportFooter(report, report.groups.value.length)}
       </div>
     )

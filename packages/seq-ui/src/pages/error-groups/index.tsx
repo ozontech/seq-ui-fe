@@ -1,6 +1,7 @@
+import { LoadingPanel } from '#seq-ui/components/loading-panel'
 import { computed, defineComponent } from 'vue'
 import { useRoute } from 'vue-router'
-import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '#seq-ui-kit'
+import { Button, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '#seq-ui-kit'
 import type { ErrorGroup } from '#seq-ui/api/services/error-groups'
 import { report } from '#seq-ui/api/services/error-groups-reports'
 import { ErrorFilters } from '#seq-ui/components/error-groups/filters'
@@ -48,11 +49,13 @@ export default defineComponent({
           <ErrorPeriod value={period.value} whenChange={value => change(periodQuery(value))} />
           <ErrorOrder value={order.value} whenChange={order => change({ order })} />
           <div class="flex gap-1" role="group" aria-label="Group type">
-            {[{ isNew: false, total: all.total }, { isNew: true, total: recent.total }].map(({ isNew, total }) => (
+            {[{ isNew: false, report: all }, { isNew: true, report: recent }].map(({ isNew, report: { total, loading } }) => (
               <Button key={String(isNew)} variant={isNew === newOnly.value ? 'default' : 'outline'}
                 aria-pressed={isNew === newOnly.value} whenClick={() => change({ new: isNew ? 'true' : undefined })}>
                 {isNew ? 'New groups' : 'All groups'}
-                {total.value !== undefined && <span class="tabular-nums">{total.value.toLocaleString('en')}</span>}
+                {total.value !== undefined
+                  ? <span class="min-w-[3ch] tabular-nums">{total.value.toLocaleString('en')}</span>
+                  : loading.value && <Skeleton class="h-3 w-[3ch] bg-current/20" />}
               </Button>
             ))}
           </div>
@@ -62,34 +65,36 @@ export default defineComponent({
           {newOnly.value && !needsPeriod.value && <p class="text-sm text-muted-foreground">
             The chart includes all groups. The table shows only new groups.
           </p>}
-          {!!result.value.groups.value.length && (
-            <div class="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Error group</TableHead>
-                    <TableHead>Source</TableHead>
-                    <TableHead class="text-right">Occurrences</TableHead>
-                    <TableHead>First seen</TableHead>
-                    <TableHead>Last seen</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {result.value.groups.value.map(group => (
-                    <TableRow key={group.hash + ':' + group.source}>
-                      <TableCell class="max-w-xl whitespace-normal wrap-anywhere">
-                        {groupLink(group, { ...route.query, returnTo: route.fullPath })}
-                      </TableCell>
-                      <TableCell>{group.source || '—'}</TableCell>
-                      <TableCell class="text-right tabular-nums">{group.seen_total?.toLocaleString('en') ?? '—'}</TableCell>
-                      <TableCell>{seenAt(group.first_seen_at)}</TableCell>
-                      <TableCell>{seenAt(group.last_seen_at)}</TableCell>
+          <LoadingPanel loading={result.value.loading.value && !result.value.groups.value.length} label="Loading groups…">
+            {!!result.value.groups.value.length && (
+              <div class="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Error group</TableHead>
+                      <TableHead>Source</TableHead>
+                      <TableHead class="text-right">Occurrences</TableHead>
+                      <TableHead>First seen</TableHead>
+                      <TableHead>Last seen</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
+                  </TableHeader>
+                  <TableBody>
+                    {result.value.groups.value.map(group => (
+                      <TableRow key={group.hash + ':' + group.source}>
+                        <TableCell class="max-w-xl whitespace-normal wrap-anywhere">
+                          {groupLink(group, { ...route.query, returnTo: route.fullPath })}
+                        </TableCell>
+                        <TableCell>{group.source || '—'}</TableCell>
+                        <TableCell class="text-right tabular-nums">{group.seen_total?.toLocaleString('en') ?? '—'}</TableCell>
+                        <TableCell>{seenAt(group.first_seen_at)}</TableCell>
+                        <TableCell>{seenAt(group.last_seen_at)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </LoadingPanel>
           {newOnly.value && needsPeriod.value
             ? <p role="status">Choose a period or release to identify new error groups.</p>
             : reportFooter(result.value, result.value.groups.value.length)}

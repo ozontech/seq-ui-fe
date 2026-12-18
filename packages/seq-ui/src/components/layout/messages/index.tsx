@@ -8,7 +8,8 @@ import LogTable from '#seq-ui-slots/LogTable'
 import LogExport from '#seq-ui-slots/LogExport'
 import DelayedStart from '#seq-ui-slots/DelayedStart'
 import { useDelayedDialog } from '#seq-ui/composables/delayed/dialog'
-import LogCompare from '#seq-ui-slots/LogCompare'
+import { LogFooter } from '#seq-ui/components/log-footer'
+import { LoadingPanel } from '#seq-ui/components/loading-panel'
 import SearchControls from '#seq-ui-slots/SearchControls'
 import type { LogSearch } from '#seq-ui/composables/search'
 import { prop } from '#seq-ui/lib/prop-types'
@@ -21,6 +22,15 @@ export const MessagesLayout = defineComponent({
     const logs = props.search
     const fieldSearchHref = useFieldSearch(() => logs.run.value)
     const { results } = logs
+    const layout = ref<HTMLDivElement>()
+    const loadingHeight = ref<string>()
+    // Keep an existing scrollbar during refresh without reserving the entire previous log list.
+    watch(() => logs.waitingForContext.value || results.isLoading.value, loading => {
+      loadingHeight.value = loading && layout.value
+        ? `min(100dvh, ${layout.value.getBoundingClientRect().height}px)`
+        : undefined
+    })
+
     const { state: delayed, enabled } = useDelayedDialog()
     const canDelay = computed(() => logs.canDelay.value && enabled.value)
     const openDelayed = () => {
@@ -44,7 +54,7 @@ export const MessagesLayout = defineComponent({
     function renderContent() {
       const current = logs.run.value
       const error = results.error.value || results.loadMoreError.value
-      if (logs.waitingForContext.value) return <div role="status">Waiting for the data source…</div>
+      if (logs.waitingForContext.value) return <LoadingPanel loading label="Waiting for the data source…" />
       if (!current) {
         return (
           <section class="flex flex-col items-center gap-2 py-12 text-center">
@@ -81,41 +91,30 @@ export const MessagesLayout = defineComponent({
           {(logs.histogram.error.value || logs.aggregations.hasErrors.value) && canDelay.value && (
             <div class="flex flex-wrap items-center gap-2 text-sm">A widget failed to load. {delayedAction()}</div>
           )}
-          <div ref={panel}>
-            <LogPagination
-              view={pagination.view.value}
-              displayedPage={pagination.displayedPage.value}
-              pageSize={pagination.pageSize.value}
-              totalPages={pagination.totalPages.value}
-              isChangingPage={pagination.isChangingPage.value}
-              pageError={pagination.pageError.value}
-              setMode={pagination.setMode}
-              goToPage={pagination.goToPage}
-              retry={results.retry}
-            />
-          </div>
           {results.isLoading.value && <div role="status" class="sr-only">Loading logs…</div>}
           {results.phase.value !== 'error' && !(results.warning.value && !results.data.value.length) && (
-            <LogTable
-              data={results.data.value}
-              query={current.spec.expression}
-              keywords={logs.keywords.value}
-              timeDirection={results.timeDirection.value}
-              setTimeDirection={results.setTimeDirection}
-              isLoading={results.isLoading.value}
-              loadMore={results.hasMore.value && !results.isLoadingMore.value && !results.loadMoreError.value
-                ? results.loadMore : undefined}
-              pinned={logs.pinned.value}
-              selectedColumns={logs.columns.selected.value}
-              whenColumnsChange={logs.columns.set}
-              whenMoveColumnToStart={logs.columns.moveToStart}
-              topValueFields={logs.topValueFields.value}
-              whenShowTopValues={logs.aggregations.showTopValues}
-              whenEditQuery={logs.editQuery}
-              fieldSearchHref={fieldSearchHref}
-              compareIds={logs.compare.ids.value}
-              whenCompareToggle={logs.compare.toggle}
-            />
+            <div ref={panel}>
+              <LogTable
+                data={results.data.value}
+                query={current.spec.expression}
+                keywords={logs.keywords.value}
+                timeDirection={results.timeDirection.value}
+                setTimeDirection={results.setTimeDirection}
+                isLoading={results.isLoading.value}
+                loadMore={results.hasMore.value && !results.isLoadingMore.value && !results.loadMoreError.value
+                  ? results.loadMore : undefined}
+                pinned={logs.pinned.value}
+                selectedColumns={logs.columns.selected.value}
+                whenColumnsChange={logs.columns.set}
+                whenMoveColumnToStart={logs.columns.moveToStart}
+                topValueFields={logs.topValueFields.value}
+                whenShowTopValues={logs.aggregations.showTopValues}
+                whenEditQuery={logs.editQuery}
+                fieldSearchHref={fieldSearchHref}
+                compareIds={logs.compare.ids.value}
+                whenCompareToggle={logs.compare.toggle}
+              />
+            </div>
           )}
           {results.warning.value && !pagination.pageError.value && !pagination.isChangingPage.value && (
             <div class="flex items-center gap-3">
@@ -126,7 +125,7 @@ export const MessagesLayout = defineComponent({
               )}
             </div>
           )}
-          {results.isLoadingMore.value && <div role="status">Loading more logs…</div>}
+          {results.isLoadingMore.value && <span role="status" class="sr-only">Loading more logs…</span>}
           {error && (
             <RequestError message={error}>
               {delayedAction()}
@@ -138,7 +137,8 @@ export const MessagesLayout = defineComponent({
     }
 
     return () => (
-      <div class="w-full flex flex-col" style={{ gap: 'var(--seq-page-gap, 20px)' }}>
+      <div ref={layout} class="w-full flex flex-col"
+        style={{ gap: 'var(--seq-page-gap, 20px)', minHeight: loadingHeight.value }}>
         <SearchControls
           histogram={logs.histogram}
           aggregations={logs.aggregations}
@@ -153,8 +153,24 @@ export const MessagesLayout = defineComponent({
         />
         {canDelay.value && <DelayedStart state={delayed} />}
         <LogExport state={logs.logExport} fields={logs.keywords.value} />
-        <LogCompare compare={logs.compare} />
         {renderContent()}
+        {(logs.run.value || logs.compare.ids.value.length > 0) && (
+          <LogFooter compare={logs.compare} loading={results.isLoading.value} appending={results.isLoadingMore.value}>
+            {logs.run.value && (
+              <LogPagination
+                view={pagination.view.value}
+                displayedPage={pagination.displayedPage.value}
+                pageSize={pagination.pageSize.value}
+                totalPages={pagination.totalPages.value}
+                isChangingPage={pagination.isChangingPage.value}
+                pageError={pagination.pageError.value}
+                setMode={pagination.setMode}
+                goToPage={pagination.goToPage}
+                retry={results.retry}
+              />
+            )}
+          </LogFooter>
+        )}
       </div>
     )
   },

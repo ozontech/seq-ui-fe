@@ -1,5 +1,5 @@
 import { computed, defineComponent, ref, useId, watch } from 'vue'
-import { Button, Input } from '#seq-ui-kit'
+import { Button, Input, Skeleton } from '#seq-ui-kit'
 import { getErrorGroupsApi, type ErrorDetails } from '#seq-ui/api/services/error-groups'
 import { useServiceSuggestions } from '#seq-ui/composables/error-groups/suggestions'
 import { useGroupRequest } from '#seq-ui/composables/error-groups/request'
@@ -33,6 +33,10 @@ export const ErrorFilters = defineComponent({
       for (const key of Object.keys(draft.value.custom)) if (!map.has(key)) map.set(key, [])
       return [...map]
     })
+    const fieldCount = ref(0)
+    watch([custom.loading, fields], ([loading, current]) => {
+      if (!loading) fieldCount.value = current.length
+    }, { immediate: true })
 
     function input(label: string, key: keyof Omit<GroupFilters, 'custom'>, options?: string[]) {
       const list = id + '-' + key
@@ -71,6 +75,12 @@ export const ErrorFilters = defineComponent({
                 }} />
               <datalist id={id + index}>{values.map(v => <option key={v} value={v} />)}</datalist>
             </label>
+          ))}
+          {custom.loading.value && Array.from({ length: fieldCount.value - fields.value.length }, (_, index) => (
+            <div key={index} class="grid gap-1" aria-hidden="true">
+              <Skeleton class="my-1 h-3 w-1/3" />
+              <Skeleton class="h-9" />
+            </div>
           ))}
         </div>
         <div class="flex flex-wrap items-center gap-3">

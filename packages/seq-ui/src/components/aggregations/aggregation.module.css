@@ -39,6 +39,11 @@
   height: var(--seq-widget-content-height, 450px);
 }
 
+.table.preview {
+  height: auto;
+  max-height: 280px;
+}
+
 .emptyContainer {
 	display: flex;
 	flex-direction: column;
@@ -200,18 +205,6 @@
   font-weight: 600;
   color: var(--seq-foreground);
   overflow-wrap: anywhere;
-}
-
-.loader {
-  display: flex;
-  gap: 8px;
-  margin: auto;
-}
-
-.spinner {
-  opacity: 0.5;
-  animation: var(--animate-spin);
-  animation-duration: 2s;
 }
 
 .warningTooltip {

@@ -3,7 +3,7 @@ import { Download, X } from 'lucide-vue-next'
 import { prop } from '#seq-ui/lib/prop-types'
 import {
   Button, DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle, DialogDescription,
-  Input, FieldPicker, Progress,
+  Input, FieldPicker, Progress, Skeleton,
 } from '#seq-ui-kit'
 import type { LogExport } from '#seq-ui/composables/search'
 import { canStreamToFile, MAX_BLOB_BYTES } from '#seq-ui/helpers/download-file'
@@ -32,7 +32,7 @@ export default defineComponent({
 
     function renderOptions() {
       return (
-        <div class="grid min-w-0 gap-4">
+        <div inert={!!state.progress.value} class="grid min-w-0 gap-4 inert:opacity-60">
           {state.savedId.value
             ? <div class="text-sm break-all">Saved results · {state.savedId.value}</div>
             : <>
@@ -71,20 +71,15 @@ export default defineComponent({
               <Input type="number" value={form.offset} whenChange={value => { form.offset = value }} {...{ min: 0 }} />
             </label>
           </div>
-          {state.max.value > 0 && (
-            <p class="m-0 text-muted-foreground text-xs">
+          <div class="relative text-xs text-muted-foreground">
+            <p class={['m-0', !state.max.value && 'invisible']}>
               Up to {state.max.value.toLocaleString('en-US')} logs per export.
               {!canStreamToFile() && ` This browser can download up to ${MAX_BLOB_BYTES / 1024 / 1024} MiB in memory.`}
             </p>
-          )}
-          {state.invalid.value && <p role="status">{state.invalid.value}</p>}
-          {state.error.value && <p role="alert" class="text-destructive wrap-anywhere">{state.error.value}</p>}
-          <div class="flex justify-end gap-2">
-            <Button variant="outline" whenClick={state.close}>Cancel</Button>
-            <Button disabled={!!state.invalid.value} whenClick={state.download}>
-              <Download aria-hidden="true" /> Download {form.format.toUpperCase()}
-            </Button>
+            {!state.max.value && <Skeleton class="absolute inset-0 w-3/4" />}
           </div>
+          {state.invalid.value && <p class={state.max.value ? 'm-0' : 'sr-only'} role="status">{state.invalid.value}</p>}
+          {state.error.value && <p role="alert" class="m-0 text-destructive wrap-anywhere">{state.error.value}</p>}
         </div>
       )
     }
@@ -102,16 +97,26 @@ export default defineComponent({
                   <Button size="icon" variant="ghost" aria-label="Close export" whenClick={state.close}><X /></Button>
                 </div>
                 <DialogDescription class="m-0 text-muted-foreground">
-                  {current ? 'Keep this dialog open until the download finishes.' : 'Changes here only affect the exported file.'}
+                  {current ? 'Keep this dialog open during download.' : 'Changes here only affect the exported file.'}
                 </DialogDescription>
               </div>
+              {renderOptions()}
               {current ? (
-                <div class="grid gap-3">
-                  <Progress label="Export progress" value={current.total ? current.bytes : null} max={current.total} />
-                  <p>{current.bytes.toLocaleString('en-US')} bytes received</p>
+                <div class="flex min-w-0 items-center gap-3">
+                  <div class="grid min-w-0 flex-1 gap-1">
+                    <Progress label="Export progress" aria-label="Export progress" value={current.total ? current.bytes : null} max={current.total} />
+                    <span class="truncate text-xs tabular-nums">{current.bytes.toLocaleString('en-US')} bytes received</span>
+                  </div>
                   <Button variant="outline" whenClick={state.cancel}>Cancel download</Button>
                 </div>
-              ) : renderOptions()}
+              ) : (
+                <div class="flex justify-end gap-2">
+                  <Button variant="outline" whenClick={state.close}>Cancel</Button>
+                  <Button disabled={!!state.invalid.value} whenClick={state.download}>
+                    <Download aria-hidden="true" /> Download {form.format.toUpperCase()}
+                  </Button>
+                </div>
+              )}
             </DialogContent>
           </DialogPortal>
         </DialogRoot>

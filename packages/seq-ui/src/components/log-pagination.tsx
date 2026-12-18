@@ -1,6 +1,6 @@
 import { RequestError } from '#seq-ui/components/request-error'
-import { defineComponent, ref, watch, type ExtractPublicPropTypes, type VNodeChild } from 'vue'
-import { ChevronLeft, ChevronRight, List, ListOrdered, LoaderCircle } from 'lucide-vue-next'
+import { defineComponent, ref, watch, type ExtractPublicPropTypes } from 'vue'
+import { ChevronLeft, ChevronRight, List, ListOrdered } from 'lucide-vue-next'
 import { Button } from '#seq-ui-kit'
 import { prop } from '#seq-ui/lib/prop-types'
 import { pagePosition, parsePage, type ResultView } from '#seq-ui/helpers/log-pagination'
@@ -21,19 +21,6 @@ export type LogPaginationProps = ExtractPublicPropTypes<typeof props>
 
 type PageAction = 'mode' | 'previous' | 'next' | number
 
-function buttonContent(label: VNodeChild) {
-  return (
-    <>
-      <span class="inline-flex items-center gap-1.5 transition-opacity duration-150 group-aria-busy/page:opacity-0 motion-reduce:transition-none">
-        {label}
-      </span>
-      <span aria-hidden="true" class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-aria-busy/page:opacity-100 motion-reduce:transition-none">
-        <LoaderCircle class="size-4 group-aria-busy/page:motion-safe:animate-spin" />
-      </span>
-    </>
-  )
-}
-
 export const LogPagination = defineComponent({
   name: 'LogPagination',
   props,
@@ -48,7 +35,7 @@ export const LogPagination = defineComponent({
     function pageButton(key: PageAction, click: () => void) {
       const busy = props.isChangingPage && action.value === key
       return {
-        'aria-busy': busy,
+        loading: busy,
         'aria-disabled': busy || undefined,
         whenClick: () => {
           if (busy) return
@@ -78,9 +65,9 @@ export const LogPagination = defineComponent({
       if (page > Math.max(1, last)) return (
         <div class="flex items-center gap-2">
           <span>Page {page} is outside the results.</span>
-          <Button size="sm" variant="outline" class="group/page relative"
+          <Button size="sm" variant="outline"
             {...pageButton('previous', () => props.goToPage(Math.max(1, last)))}>
-            {buttonContent('Go to page ' + Math.max(1, last))}
+            Go to page {Math.max(1, last)}
           </Button>
         </div>
       )
@@ -91,21 +78,21 @@ export const LogPagination = defineComponent({
       if (last > 1) numbers.push(last)
       return (
         <>
-          <Button variant="ghost" size="sm" class="group/page relative" aria-label="Previous page" disabled={page === 1}
-            {...pageButton('previous', () => props.goToPage(page - 1))}>{buttonContent(<ChevronLeft />)}</Button>
+          <Button variant="ghost" size="icon" class="size-8" aria-label="Previous page" disabled={page === 1}
+            {...pageButton('previous', () => props.goToPage(page - 1))}><ChevronLeft /></Button>
           {numbers.map((n, i) => [
-            i && n - numbers[i - 1] > 1 ? <span aria-hidden="true">…</span> : null,
+            i && n - numbers[i - 1] > 1 ? <span class="max-sm:hidden" aria-hidden="true">…</span> : null,
             <Button key={n} size="sm" variant={n === props.displayedPage ? 'secondary' : 'ghost'}
-              class="group/page relative"
+              class="min-w-8 px-2 max-sm:hidden"
               disabled={!pagePosition(n, props.pageSize, last)}
               aria-label={'Page ' + n} aria-current={n === props.displayedPage ? 'page' : undefined}
-              {...pageButton(n, () => props.goToPage(n))}>{buttonContent(n)}</Button>,
+              {...pageButton(n, () => props.goToPage(n))}>{n}</Button>,
           ])}
-          <Button variant="ghost" size="sm" class="group/page relative" aria-label="Next page" disabled={page === last || !pagePosition(page + 1, props.pageSize, last)}
-            {...pageButton('next', () => props.goToPage(page + 1))}>{buttonContent(<ChevronRight />)}</Button>
-          <form class="flex items-center gap-2" onSubmit={event => { event.preventDefault(); jump() }}>
-            <input aria-label="Go to page" inputmode="numeric" placeholder="Page" value={input.value}
-              aria-invalid={invalid.value} class="h-8 w-20 rounded-md border bg-background px-2"
+          <Button variant="ghost" size="icon" class="size-8 max-sm:order-1" aria-label="Next page" disabled={page === last || !pagePosition(page + 1, props.pageSize, last)}
+            {...pageButton('next', () => props.goToPage(page + 1))}><ChevronRight /></Button>
+          <form class="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); jump() }}>
+            <input aria-label="Go to page" inputmode="numeric" placeholder={String(page)} value={input.value}
+              aria-invalid={invalid.value} class="h-8 w-14 rounded-md border bg-background px-2 text-center placeholder:text-foreground"
               onInput={event => { input.value = (event.target as HTMLInputElement).value; invalid.value = false }} />
             <span class="text-muted-foreground">of {last}</span>
             {invalid.value && <span role="alert">Enter a valid page between 1 and {last}.</span>}
@@ -121,13 +108,11 @@ export const LogPagination = defineComponent({
       const target = requested ? 'page ' + requested : 'scrolling results'
       const shown = props.displayedPage ? 'page ' + props.displayedPage : 'scrolling results'
       return (
-        <nav aria-label="Log pagination" class="flex flex-wrap items-center gap-1 text-sm">
-          <Button variant="outline" size="sm" class="group/page relative"
+        <nav aria-label="Log pagination" class="flex flex-wrap items-center justify-end gap-1 text-sm">
+          <Button variant="secondary" size="sm" class={page ? 'max-sm:size-8 max-sm:px-0' : undefined}
             {...pageButton('mode', () => props.setMode(page ? 'scroll' : 'pages'))}>
-            {buttonContent(<>
-              {page ? <List /> : <ListOrdered />}
-              {page ? 'Use scrolling' : 'Use pages'}
-            </>)}
+            {page ? <List /> : <ListOrdered />}
+            <span class={page ? 'max-sm:sr-only' : undefined}>{page ? 'Use scrolling' : 'Use pages'}</span>
           </Button>
           {page && (props.totalPages === null
             ? <span class="px-2">Page {page}</span>

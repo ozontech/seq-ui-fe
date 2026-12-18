@@ -1,4 +1,4 @@
-import { computed, defineComponent, onMounted, ref, type VNode } from "vue";
+import { computed, defineComponent, onMounted, ref, watch, type VNode } from "vue";
 import type { ExtractPublicPropTypes } from "vue";
 import { ChevronDown, ChevronUp, Columns2 } from "lucide-vue-next";
 import { Button } from '#seq-ui-kit'
@@ -52,6 +52,19 @@ export const LogTable = defineComponent({
   setup(props) {
     const zone = useTimezoneStore()
     const wrapperRef = ref<HTMLDivElement>()
+    const loadingMaxHeight = ref('0px')
+    watch([wrapperRef, () => props.isLoading], ([wrapper, loading], _, onCleanup) => {
+      if (!wrapper || !loading) return
+
+      // Fit the skeletons above the page's bottom gap and padding.
+      const fitSkeletons = () => {
+        const top = Math.ceil(wrapper.getBoundingClientRect().top + window.scrollY)
+        loadingMaxHeight.value = `calc(100dvh - ${top}px - 2 * var(--seq-page-gap, 20px))`
+      }
+      fitSkeletons()
+      window.addEventListener('resize', fitSkeletons)
+      onCleanup(() => window.removeEventListener('resize', fitSkeletons))
+    }, { flush: 'post' })
     const messageWidth = ref(300)
     const DataGrid = useDataGrid<Log>()
     const DataGridColumnSettings = useDataGridColumnSettings<Log>()
@@ -235,7 +248,7 @@ export const LogTable = defineComponent({
     })
 
     return () => (
-      <div ref={wrapperRef}>
+      <div ref={wrapperRef} style={props.isLoading ? { maxHeight: loadingMaxHeight.value, overflow: 'clip' } : undefined}>
         <DataGrid
           columns={columns.value}
           data={props.data}

@@ -36,18 +36,14 @@ export function reportFooter(report: ReturnType<typeof useGroupReport>, visible:
       </RequestError>
     )
   }
-  if (!count && !loading.value) return <p role="status">No error groups found.</p>
+  if (!count) return loading.value ? null : <p role="status">No error groups found.</p>
   return (
     <div class="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
       <span role="status">
-        {loading.value ? 'Loading groups…' : (
-          <>
-            {visible < count && `${visible} matching ${visible === 1 ? 'group' : 'groups'}. `}
-            Loaded {count}{total.value !== undefined && ` of ${total.value}`} {(total.value ?? count) === 1 ? 'group' : 'groups'}
-          </>
-        )}
+        {visible < count && `${visible} matching ${visible === 1 ? 'group' : 'groups'}. `}
+        Loaded {count}{total.value !== undefined && ` of ${total.value}`} {(total.value ?? count) === 1 ? 'group' : 'groups'}
       </span>
-      {hasMore.value && <Button variant="outline" disabled={loading.value} whenClick={loadMore}>Load more</Button>}
+      {hasMore.value && <Button variant="outline" loading={loading.value} disabled={loading.value} whenClick={loadMore}>Load more</Button>}
     </div>
   )
 }
