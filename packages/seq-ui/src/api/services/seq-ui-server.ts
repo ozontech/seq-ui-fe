@@ -9,6 +9,7 @@ import { normalizeMessage } from '#seq-ui/normalizers/events'
 import type { AggregationConfig } from '#seq-ui/types/aggregations'
 import { normalizeAggregation, normalizeAggregationTS, type NormalizedAggregationTSType, type NormalizedAggregationType } from '#seq-ui/normalizers/aggregations'
 import type { Message, Order } from '#seq-ui/types/messages'
+import type { Keyword } from '#seq-ui/types/tokens'
 import { normalizeBuckets } from '#seq-ui/normalizers/bucket'
 
 export type PageRequest =
@@ -163,8 +164,11 @@ export class SeqUiServerService extends Api {
     return new Response(response.status === 204 ? null : response.data, { status: response.status, headers })
   }
 
-  async fetchKeywords() {
+  async fetchKeywords(onSystemFields?: (fields: Keyword[]) => void) {
     const { data } = await this.seqapiV1GetFields()
+    // Newer servers include the system field catalogue in this same response.
+    const { system_fields, systemFields } = data as { system_fields?: Keyword[]; systemFields?: Keyword[] }
+    onSystemFields?.(system_fields ?? systemFields ?? [])
     return data.fields || []
   }
 

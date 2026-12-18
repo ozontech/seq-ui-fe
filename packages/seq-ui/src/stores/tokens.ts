@@ -6,13 +6,14 @@ import { getApi } from '#seq-ui/api/client'
 
 export const useTokensStore = defineStore('seq-ui/tokens', () => {
 	const keywords = ref<Keyword[]>([])
+	const systemFields = ref(new Set<string>())
 	const textFieldsMap = ref<TextFieldsMap>(Object.create(null))
 
 	const isFieldIndexed = (field: string | null): field is string => {
 		return Boolean(field && textFieldsMap.value[field])
 	}
 
-	const setKeywords = (newKeywords: Keyword[]) => {
+	const setKeywords = (newKeywords: Keyword[], system: Keyword[] = []) => {
 		const sortedKeywords = newKeywords.filter(({ name, type }) => name && type !== 'unknown').sort((a, b) => a.name!.localeCompare(b.name!))
 
 		// Field names can include __proto__ and constructor.
@@ -21,6 +22,7 @@ export const useTokensStore = defineStore('seq-ui/tokens', () => {
 			if (name && (type === 'text' || type === 'keyword')) indexed[name] = type
 		}
 		keywords.value = sortedKeywords
+		systemFields.value = new Set(system.flatMap(field => field.name ? [field.name] : []))
 		textFieldsMap.value = indexed
 	}
 
@@ -36,8 +38,9 @@ export const useTokensStore = defineStore('seq-ui/tokens', () => {
 		if (keywords.value.length) return
 		if (pending) return pending
 		const client = getApi().seqUiServer
-		const request = client.fetchKeywords().then(fields => {
-			if (pending === request) setKeywords(fields)
+		let system: Keyword[] = []
+		const request = client.fetchKeywords(fields => { system = fields }).then(fields => {
+			if (pending === request) setKeywords(fields, system)
 		}).finally(() => {
 			if (pending === request) pending = undefined
 		})
@@ -47,6 +50,7 @@ export const useTokensStore = defineStore('seq-ui/tokens', () => {
 
 	return {
 		keywords,
+		systemFields,
 		textFieldsMap,
 
 		isFieldIndexed,

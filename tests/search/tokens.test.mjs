@@ -1,9 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { jiti } from './setup.mjs'
+import { jiti, setup } from './setup.mjs'
 
 const { configureSeqUi } = await jiti.import('#seq-ui/adapters')
 const { useTokensStore } = await jiti.import('#seq-ui/stores/tokens')
+
+test('system fields follow the current source and clear before the next catalogue loads', async () => {
+  const store = useTokensStore()
+  for (const [key, name] of [['system_fields', 'origin'], ['systemFields', 'host']]) {
+    const { api } = setup(0)
+    api.seqapiV1GetFields = async () => ({ data: {
+      fields: [{ name: 'service', type: 'keyword' }],
+      [key]: [{ name, type: 'keyword' }],
+    } })
+    configureSeqUi({ http: () => api })
+    assert.equal(store.systemFields.size, 0)
+    await store.fetchKeywords()
+    assert.deepEqual([...store.systemFields], [name])
+    assert.equal(store.isFieldIndexed('service'), true)
+  }
+})
 
 test('field lookup keeps the last indexed type per name and ignores inherited properties', async () => {
   const fields = [

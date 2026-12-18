@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { jiti, setup } from './setup.mjs'
 
 const { compareLogFields } = await jiti.import('#seq-ui/components/log-compare/diff')
-const { normalizeMessage, denormalizeMessage } = await jiti.import('#seq-ui/normalizers/events')
+const { normalizeMessage, denormalizeMessage, isSystemLogField } = await jiti.import('#seq-ui/normalizers/events')
 const { delayedDocuments } = await jiti.import('#seq-ui/normalizers/delayed-result')
 const time = '2026-01-01T00:00:00.123456789Z'
 const copy = row => JSON.parse(JSON.stringify(denormalizeMessage(row)))
@@ -62,6 +62,13 @@ test('Copy JSON retains both IDs, the original time and rawTime fields even on a
   }
   const legacy = { _id: 'legacy', timestamp: 'local', rawTime: new Date(time) }
   assert.deepEqual(copy(legacy), { id: 'legacy', timestamp: legacy.rawTime.toISOString() })
+})
+
+test('only synthetic log keys and host timestamps are system fields', () => {
+  const row = normalizeMessage({ id: 'server', time, data: { id: 'client', rawTime: 'app clock', _custom: 'user' } })
+  const systemKeys = log => Object.keys(log).filter(key => isSystemLogField(log, key))
+  assert.deepEqual(systemKeys({ ...row }), ['_id', 'timestamp'])
+  assert.deepEqual(systemKeys({ rawTime: time, _unique_key: 'row' }), ['rawTime', '_unique_key'])
 })
 
 test('fallback times preserve fractional precision and invalid times fail consistently', () => {

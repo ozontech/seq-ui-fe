@@ -86,6 +86,26 @@ test('shared columns, a separate search and service errors keep the draft and ap
   expect(calls).toHaveLength(1)
 })
 
+test('log details separate and shade system fields after all user fields', async ({ page }) => {
+  await page.route('**/seqapi/v1/fields', route => route.fulfill({ json: {
+    fields, system_fields: [{ name: 'origin', type: 'keyword' }],
+  } }))
+  await page.route('**/seqapi/v1/search', route => route.fulfill({ json: {
+    events: [{ ...event, data: { origin: 'gateway', message: 'Mixed fields', _custom: 'user', id: 'local' } }],
+    total: '1',
+  } }))
+  await page.goto('/seq?q=applied')
+  await page.getByText('Mixed fields', { exact: true }).click()
+
+  const separator = page.getByRole('separator')
+  const system = page.getByRole('group', { name: 'System fields' })
+  await expect(separator).toBeVisible()
+  await expect(page.getByText(/^(message|_custom|id|origin|_id|timestamp):$/).or(separator))
+    .toHaveText(['message:', '_custom:', 'id:', '', 'origin:', '_id:', 'timestamp:'])
+  await expect(system.getByText(/:$/)).toHaveText(['origin:', '_id:', 'timestamp:'])
+  await expect(system).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})
+
 test('a standalone card opens nested JSON without losing digits and links only web URLs', async ({ page }) => {
   await page.goto('/seq/logs/' + event.id)
   await expect(page.getByRole('link', { name: 'Service errors' })).toBeVisible()

@@ -8,6 +8,10 @@ type Event = SeqapiV1EventDto
 // row spread without becoming a table column or appearing in copied JSON.
 const userRawTime = Symbol('event.data.rawTime')
 
+export function isSystemLogField(event: Record<string, unknown> & { [userRawTime]?: boolean }, key: string) {
+  return key === '_id' || key === 'timestamp' || key === '_unique_key' || (key === 'rawTime' && !event[userRawTime])
+}
+
 function fieldValue(value: unknown): unknown {
   // The HTTP API uses map[string]string. Hosts may also pass typed scalars.
   if (typeof value !== 'string') return value
