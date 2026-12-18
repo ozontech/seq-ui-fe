@@ -15,7 +15,6 @@ export function useSearchMetadata() {
   watch(() => getApi().seqUiServer, () => {
     void tokens.fetchKeywords().catch(() => undefined)
     void config.fetchLimits()
-    void config.fetchLogsLifespan()
   })
 
   const { isLoading, error } = useAsyncState(async () => {
@@ -23,7 +22,6 @@ export function useSearchMetadata() {
     await Promise.all([
       tokens.fetchKeywords(),
       config.fetchLimits(),
-      config.fetchLogsLifespan(),
       profile.getPinned(),
     ])
   }, null)

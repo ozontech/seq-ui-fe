@@ -138,11 +138,6 @@ export class SeqUiServerService extends Api {
     return data
   }
 
-  async getLogsLifespan() {
-    const { data } = await this.seqapiV1GetLogsLifespan()
-    return data
-  }
-
   async getPinnedFields() {
     const { data: { fields = [] } } = await this.seqapiV1GetPinnedFields()
     return fields.map(({ name }) => name || '')

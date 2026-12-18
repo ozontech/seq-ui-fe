@@ -7,7 +7,6 @@ test.use({ timezoneId: 'UTC' })
 test.beforeEach(async ({ page }) => {
   await page.route('**/fixture-api/seqapi/v1/**', route => {
     const path = new URL(route.request().url()).pathname
-    if (path.endsWith('/logs_lifespan')) return route.fulfill({ json: { lifespan: 86400 } })
     if (path.endsWith('/limits')) return route.fulfill({ json: { maxSearchLimit: 100 } })
     if (path.endsWith('/search')) return route.fulfill({ json: { events: [event], total: '1' } })
     if (path.endsWith('/fields') || path.endsWith('/pinned')) return route.fulfill({ json: { fields: [] } })
@@ -86,20 +85,22 @@ test('the header and fixed interval fit a narrow viewport', async ({ page }) => 
   await expect(dialog).toHaveCount(0)
 })
 
-test('the retention preset uses server seconds and is absent on older servers', async ({ page }) => {
+test('the day preset works without a retention shortcut or lifespan request', async ({ page }) => {
+  const lifespan: Request[] = []
+  page.on('request', request => { if (request.url().endsWith('/logs_lifespan')) lifespan.push(request) })
   await page.goto('/seq?q=live')
+  await expect(page.getByText('A sample event')).toBeVisible()
   await page.getByRole('button', { name: 'Last 5 minutes', expanded: false }).click()
-  await page.getByRole('button', { name: 'All available logs' }).click()
+  const picker = page.getByRole('dialog')
+  await expect(picker.getByRole('button', { name: 'Last day' })).toBeVisible()
+  await expect(picker.getByRole('button', { name: 'All available logs' })).toHaveCount(0)
+  await picker.getByRole('button', { name: 'Last day' }).click()
   const sent = page.waitForRequest('**/seqapi/v1/search')
   await page.getByRole('button', { name: 'Submit' }).click()
   const body = (await sent).postDataJSON()
   expect(Date.parse(body.to) - Date.parse(body.from)).toBe(86400000)
   expect(new URL(page.url()).searchParams.get('from')).toBe('86400')
-  await page.route('**/seqapi/v1/logs_lifespan', route => route.fulfill({ status: 404 }))
-  await page.goto('/seq?q=other')
-  await expect(page.getByText('A sample event')).toBeVisible()
-  await page.getByRole('button', { name: 'Last 5 minutes', expanded: false }).click()
-  await expect(page.getByRole('button', { name: 'All available logs' })).toHaveCount(0)
+  expect(lifespan).toHaveLength(0)
 })
 
 test('count rate is validated and changing only the rate reloads the chart and updates ag', async ({ page }) => {

@@ -4,8 +4,7 @@ import type { Timezone } from "#seq-ui/types/timezone";
 import { Button } from "#seq-ui-kit";
 import { computed, defineComponent, ref } from "vue";
 import { RelativeDuration } from "./relative-duration";
-import { useConfigStore } from '#seq-ui/stores/config'
-import { durationToSeconds, getUnitFromDuration, secondsToSingleUnitDuration } from '#seq-ui/helpers/duration'
+import { durationToSeconds, getUnitFromDuration } from '#seq-ui/helpers/duration'
 import { AbsolutePicker } from "./absolute-duration";
 
 const props = {
@@ -20,7 +19,6 @@ export const DurationPickerContent = defineComponent({
   name: 'DurationPickerContent',
   props,
   setup(props) {
-    const config = useConfigStore()
     const from = ref(props.from)
     const to = ref(props.to)
     const unit = computed(() => getUnitFromDuration(from.value, 'first'))
@@ -37,10 +35,6 @@ export const DurationPickerContent = defineComponent({
     const whenRelativeSelect = (value: Duration) => {
       from.value = value
       to.value = {}
-    }
-
-    const selectRetention = () => {
-      if (config.logsLifespan) whenRelativeSelect(secondsToSingleUnitDuration(config.logsLifespan))
     }
 
     const whenAbsoluteChange = (fromDate: Duration, toDate: Duration) => {
@@ -69,12 +63,7 @@ export const DurationPickerContent = defineComponent({
               whenChange={whenAbsoluteChange}
             />
           </div>
-          <div class="flex flex-col p-[8px_12px] gap-[12px] border-t md:border-t-0 md:border-l border-border">
-            {config.logsLifespan && (
-              <Button variant="outline" whenClick={selectRetention}>
-                All available logs
-              </Button>
-            )}
+          <div class="flex flex-col p-[8px_12px] border-t md:border-t-0 md:border-l border-border">
             <RelativeDuration
               from={from.value}
               amount={amount.value}
