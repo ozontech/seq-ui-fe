@@ -44,6 +44,31 @@ test('the time zone changes displayed dates without re-running the search and su
   expect(calls[1].postDataJSON()).toEqual(calls[0].postDataJSON())
 })
 
+test('time zones, intervals and action menus share motion and respect reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/seq?q=live')
+  const zone = page.getByRole('button', { name: 'Time zone' })
+  const triggers = [
+    zone,
+    page.getByRole('button', { name: 'Last 5 minutes' }),
+    page.getByRole('button', { name: 'Add widget' }).first(),
+  ]
+  const panel = page.locator('[data-reka-popper-content-wrapper] > [data-state="open"]')
+  for (const trigger of triggers) {
+    await trigger.click()
+    await expect(panel).toHaveCSS('animation-name', 'seq-dropdown-in')
+    await expect(panel).toHaveCSS('animation-duration', '0.15s')
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+  }
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await zone.click()
+  await expect(panel).toHaveCSS('animation-name', 'none')
+  await expect(page.getByRole('combobox', { name: 'Search time zones' })).toBeFocused()
+})
+
 test('the header and fixed interval fit a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 })
   await page.goto('/seq?q=live&from=2026-01-01T09:00:00Z&to=2026-01-01T11:00:00Z')

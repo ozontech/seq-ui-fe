@@ -151,6 +151,34 @@
 }
 
 @layer components {
+  .seq-ui-dropdown[data-state="closed"] {
+    pointer-events: none;
+    interactivity: inert;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .seq-ui-dropdown {
+      transform-origin: var(--reka-popper-transform-origin, center top);
+    }
+
+    .seq-ui-dropdown[data-state="open"],
+    .seq-ui .cm-tooltip-autocomplete {
+      animation: seq-dropdown-in 150ms ease-out;
+    }
+
+    .seq-ui-dropdown[data-state="closed"] {
+      animation: seq-dropdown-out 100ms ease-in forwards;
+    }
+  }
+
+  @keyframes seq-dropdown-in {
+    from { opacity: 0; transform: scale(0.97); }
+  }
+
+  @keyframes seq-dropdown-out {
+    to { opacity: 0; transform: scale(0.97); }
+  }
+
   tr[data-nonhoverable]:hover {
     background-color: var(--seq-background) !important;
   }

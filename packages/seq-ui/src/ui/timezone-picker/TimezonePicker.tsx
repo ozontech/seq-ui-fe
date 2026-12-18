@@ -6,13 +6,10 @@ import {
   ListboxItem,
   ListboxRoot,
   ListboxVirtualizer,
-  PopoverContent,
-  PopoverPortal,
-  PopoverRoot,
-  PopoverTrigger,
 } from 'reka-ui'
 import { prop } from '#seq-ui/lib/prop-types'
 import { buttonVariants } from '../button'
+import { Popover, PopoverContent, PopoverTrigger } from '../popover'
 
 const props = {
   value: prop<string>().required(),
@@ -48,7 +45,7 @@ export const TimezonePicker = defineComponent({
 
     function setOpen(value: boolean) {
       open.value = value && !props.disabled
-      if (!open.value) query.value = ''
+      if (open.value) query.value = ''
     }
 
     watch(() => props.disabled, disabled => {
@@ -61,8 +58,8 @@ export const TimezonePicker = defineComponent({
     }
 
     return () => (
-      <PopoverRoot open={open.value} onUpdate:open={setOpen}>
-        <PopoverTrigger asChild>
+      <Popover open={open.value} whenOpenChange={setOpen}>
+        <PopoverTrigger as-child>
           <button
             type="button"
             aria-label="Time zone"
@@ -74,56 +71,53 @@ export const TimezonePicker = defineComponent({
             {selected.value?.shortLabel ?? selected.value?.label ?? props.value}
           </button>
         </PopoverTrigger>
-        <PopoverPortal>
-          <PopoverContent
-            align="end"
-            sideOffset={4}
-            collisionPadding={8}
-            class="z-50 box-border w-80 max-w-[calc(100vw-1rem)] rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-md"
-          >
-            <ListboxRoot modelValue={props.value} highlightOnHover>
-              <ListboxFilter
-                asChild
-                modelValue={query.value}
-                onUpdate:modelValue={value => { query.value = value }}
-              >
-                <input
-                  role="combobox"
-                  aria-label="Search time zones"
-                  aria-expanded="true"
-                  aria-controls={listId}
-                  aria-autocomplete="list"
-                  autocomplete="off"
-                  placeholder="Search by city or UTC offset"
-                  class="box-border h-9 w-full rounded border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
-                />
-              </ListboxFilter>
-              <ListboxContent asChild>
-                <div id={listId} aria-label="Time zones" class="mt-1 max-h-60 overflow-auto">
-                  {matches.value.length > 0 && (
-                    <ListboxVirtualizer options={matches.value} estimateSize={32}>
-                      {({ option }: { option: string }) => (
-                        <ListboxItem
-                          value={option}
-                          class="box-border flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded px-2 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-                          onSelect={event => {
-                            event.preventDefault()
-                            select(option)
-                          }}
-                        >
-                          <span class="truncate">{optionsByValue.value.get(option)?.label}</span>
-                          {option === props.value && <Check size={16} aria-hidden="true" class="shrink-0" />}
-                        </ListboxItem>
-                      )}
-                    </ListboxVirtualizer>
-                  )}
-                </div>
-              </ListboxContent>
-              {!matches.value.length && <div role="status" class="p-2 text-muted-foreground">No time zones found</div>}
-            </ListboxRoot>
-          </PopoverContent>
-        </PopoverPortal>
-      </PopoverRoot>
+        <PopoverContent
+          align="end"
+          collisionPadding={8}
+          class="box-border w-80 max-w-[calc(100vw-1rem)] border-border p-1 text-sm"
+        >
+          <ListboxRoot modelValue={props.value} highlightOnHover>
+            <ListboxFilter
+              asChild
+              modelValue={query.value}
+              onUpdate:modelValue={value => { query.value = value }}
+            >
+              <input
+                role="combobox"
+                aria-label="Search time zones"
+                aria-expanded="true"
+                aria-controls={listId}
+                aria-autocomplete="list"
+                autocomplete="off"
+                placeholder="Search by city or UTC offset"
+                class="box-border h-9 w-full rounded border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              />
+            </ListboxFilter>
+            <ListboxContent asChild>
+              <div id={listId} aria-label="Time zones" class="mt-1 max-h-60 overflow-auto">
+                {matches.value.length > 0 && (
+                  <ListboxVirtualizer options={matches.value} estimateSize={32}>
+                    {({ option }: { option: string }) => (
+                      <ListboxItem
+                        value={option}
+                        class="box-border flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded px-2 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                        onSelect={event => {
+                          event.preventDefault()
+                          select(option)
+                        }}
+                      >
+                        <span class="truncate">{optionsByValue.value.get(option)?.label}</span>
+                        {option === props.value && <Check size={16} aria-hidden="true" class="shrink-0" />}
+                      </ListboxItem>
+                    )}
+                  </ListboxVirtualizer>
+                )}
+              </div>
+            </ListboxContent>
+            {!matches.value.length && <div role="status" class="p-2 text-muted-foreground">No time zones found</div>}
+          </ListboxRoot>
+        </PopoverContent>
+      </Popover>
     )
   },
 })
