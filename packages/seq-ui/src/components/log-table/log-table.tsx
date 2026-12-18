@@ -177,19 +177,21 @@ export const LogTable = defineComponent({
           }
 
           const expand = row.getIsExpanded()
-            ? <ChevronUp class="transition-opacity group-hover:opacity-50 opacity-0"/>
-            : <ChevronDown class="transition-opacity group-hover:opacity-50 opacity-0"/>
+            ? <ChevronUp class="size-4 text-muted-foreground"/>
+            : <ChevronDown class="size-4 text-muted-foreground transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"/>
           const id = row.original._id
           if (!props.whenCompareToggle || !id?.trim()) return expand
           const selected = props.compareIds?.includes(id) ?? false
           return (
-            <div class="flex items-center gap-1">
+            <div class="flex items-center justify-end gap-2">
               <span class="inline-flex" onClick={event => event.stopPropagation()}>
                 <Button
                   {...{ type: 'button', title: selected ? 'Remove from comparison' : 'Add to comparison' }}
                   size="icon"
-                  class="size-6"
-                  variant={selected ? 'default' : 'ghost'}
+                  class={['size-6 transition-opacity', selected
+                    ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
+                    : 'text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100']}
+                  variant="ghost"
                   aria-label={`Compare ${id}`}
                   aria-pressed={selected}
                   whenClick={() => props.whenCompareToggle?.(row.original)}
