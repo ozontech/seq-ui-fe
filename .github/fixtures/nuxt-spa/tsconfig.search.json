@@ -1,0 +1,17 @@
+{
+  "extends": "./.nuxt/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": [
+    ".nuxt/nuxt.d.ts",
+    "search-contract.ts",
+    "pages/blocks.vue",
+    "pages/ui-kit.vue",
+    "components/SearchBlock.vue",
+    "components/HostLogPagination.ts",
+    "components/HostSearchControls.ts"
+  ]
+}

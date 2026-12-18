@@ -1,0 +1,14 @@
+/*
+ * Точка входа CSS слоя для хостов без Tailwind v4.
+ * Собирается заранее (npm run build:css) в dist/seq-ui.css, хосту Tailwind не нужен.
+ * Сброс стилей Tailwind (preflight) сюда не входит: он есть отдельно в dist/preflight.css.
+ */
+@layer seq-ui-defaults, theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+
+@import "./theme.css";
+
+@source "../";

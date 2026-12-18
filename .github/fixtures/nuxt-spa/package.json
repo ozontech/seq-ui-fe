@@ -1,0 +1,15 @@
+{
+  "name": "seq-ui-nuxt-spa-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nuxt build",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@nuxt/schema": "3.19.3",
+    "@playwright/test": "1.55.1",
+    "axios": "1.12.1",
+    "nuxt": "3.19.3"
+  }
+}

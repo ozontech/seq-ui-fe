@@ -1,0 +1,25 @@
+.pinned {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	padding: 16px;
+
+	background-color: var(--seq-secondary);
+	border-radius: 6px;
+	row-gap: 16px;
+}
+
+.pin {
+	display: flex;
+	flex-basis: max(33.333%, min(100%, 12rem));
+	min-width: 0;
+	padding-inline-end: 12px;
+	flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-sm);
+}
+
+.label {
+  max-width: 14rem;
+  font-weight: 600;
+}

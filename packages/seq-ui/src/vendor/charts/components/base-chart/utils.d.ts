@@ -1,0 +1,11 @@
+import type { Axis } from 'uplot';
+import uPlot from 'uplot';
+import type { ChartDataset, ChartOptions } from './types';
+export declare const formatTickDate: uPlot.DateFormatterFactory;
+export declare const getNeedUpdateChart: (current: ChartOptions, previous: ChartOptions) => boolean;
+export declare const generateXAxis: (from: number, to: number, step: number) => number[];
+export declare const getYValues: (dataset: ChartDataset[], xValues: number[]) => (number | null)[];
+export declare const xAxisSpaces: Axis.Space;
+export declare const yAxisAutosize: Axis.Size;
+export declare const getSeriesStroke: (u: uPlot, index: number) => string;
+export declare const getSeriesFill: (u: uPlot, index: number) => string;
