@@ -58,7 +58,7 @@ export const LogViewButtons = defineComponent({
     const renderSurroundingMessagesButton = () => {
       return (
         <DropdownMenu>
-          <DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild>
             <Button variant="secondary">
               Show surrounding messages <ChevronDown/>
             </Button>

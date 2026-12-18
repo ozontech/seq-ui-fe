@@ -6,7 +6,7 @@ import { defineComponent } from 'vue';
 const props = {
   open: prop<DropdownMenuRootProps['open']>().optional(),
   dir: prop<DropdownMenuRootProps['dir']>().optional(),
-  modal: prop<DropdownMenuRootProps['modal']>().optional(),
+  modal: prop<DropdownMenuRootProps['modal']>().optional(false),
   defaultOpen: prop<DropdownMenuRootProps['defaultOpen']>().optional(),
   whenOpenChange: prop<(open: boolean) => void>().optional(),
 }
