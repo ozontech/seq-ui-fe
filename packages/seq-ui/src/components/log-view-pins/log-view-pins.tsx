@@ -25,13 +25,9 @@ export const LogViewPins = defineComponent({
         {visibleFields.value.map(field => (
           <div class={styles.pin} key={field}>
             <div class={styles.label}>
-              <LogFieldLabel name={field} actions={props.fieldActions} />
+              <LogFieldLabel name={field} actions={props.fieldActions} query={props.fieldQuery} value={props.log[field]} />
             </div>
-            <LogField
-              log={props.log}
-              name={field}
-              fieldQuery={props.fieldQuery}
-            />
+            <LogField log={props.log} name={field} />
           </div>
         ))}
       </div>

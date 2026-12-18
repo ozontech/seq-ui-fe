@@ -18,12 +18,8 @@ export const LogViewFields = defineComponent({
         {
           keys(props.log).map((field) => (
             <div key={field} class="grid grid-cols-[200px_1fr]">
-              <LogFieldLabel name={field} actions={props.fieldActions}>{field}:</LogFieldLabel>
-              <LogField
-                log={props.log}
-                name={field}
-                fieldQuery={props.fieldQuery}
-              />
+              <LogFieldLabel name={field} actions={props.fieldActions} query={props.fieldQuery} value={props.log[field]}>{field}:</LogFieldLabel>
+              <LogField log={props.log} name={field} />
             </div>
           ))
         }

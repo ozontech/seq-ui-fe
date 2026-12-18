@@ -1,4 +1,4 @@
-import { ExternalLink, Minus, Plus } from 'lucide-vue-next'
+import { Minus, Plus } from 'lucide-vue-next'
 import { defineComponent } from 'vue'
 import { Button } from '#seq-ui-kit'
 import { prop } from '#seq-ui/lib/prop-types'
@@ -10,16 +10,12 @@ export const QueryValueActions = defineComponent({
   props: {
     field: prop<string>().required(),
     value: prop<unknown>().optional(),
-    fields: prop<ReadonlySet<string>>().optional(),
     whenEditQuery: prop<(edit: EditToQueryOptions) => void>().optional(),
-    searchHref: prop<(key: string, value: string) => string | undefined>().optional(),
   },
   setup(props) {
     return () => {
-      const { field: key, value, fields, whenEditQuery } = props
-      if (!whenEditQuery || !canQueryField(fields, key, value)) return
-      const href = props.searchHref?.(key, String(value))
-      const label = `Search for ${key} in a new tab`
+      const { field: key, value, whenEditQuery } = props
+      if (!whenEditQuery || !canQueryField(undefined, key, value)) return
 
       const action = (type: EditToQueryOptions['type'], label: string) => (
         <Button
@@ -38,12 +34,6 @@ export const QueryValueActions = defineComponent({
         <span class="inline-flex shrink-0">
           {action('add', `Add ${key} to query`)}
           {action('exclude', `Exclude ${key} from query`)}
-          {href && (
-            <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} title={label}
-              class="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent">
-              <ExternalLink aria-hidden="true" size={14} />
-            </a>
-          )}
         </span>
       )
     }

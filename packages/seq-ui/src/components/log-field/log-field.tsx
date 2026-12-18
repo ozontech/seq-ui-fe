@@ -5,9 +5,6 @@ import { prop } from "#seq-ui/lib/prop-types";
 import { copyToClipboard } from "#seq-ui/helpers/clipboard";
 import { useSeqUi } from "#seq-ui/adapters";
 import LogFieldValue from "#seq-ui-slots/LogFieldValue";
-import type { LogFieldQuery } from './query'
-import { QueryValueActions } from './query-value-actions'
-
 import styles from './log-field.module.css'
 
 export const LogField = defineComponent({
@@ -15,7 +12,6 @@ export const LogField = defineComponent({
   props: {
     name: prop<keyof Log>().required(),
     log: prop<Log>().required(),
-    fieldQuery: prop<LogFieldQuery>().optional(),
   },
   setup(props) {
     const fieldValue = computed(() => props.log[props.name])
@@ -42,15 +38,6 @@ export const LogField = defineComponent({
       <div class={styles.field}>
         <LogFieldValue name={props.name} log={props.log}/>
         { renderCopyButton() }
-        {props.fieldQuery && (
-          <QueryValueActions
-            field={props.name}
-            fields={props.fieldQuery.fields}
-            value={fieldValue.value}
-            whenEditQuery={props.fieldQuery.edit}
-            searchHref={props.fieldQuery.searchHref}
-          />
-        )}
       </div>
     )
   }
