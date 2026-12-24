@@ -1,7 +1,7 @@
 import { defineComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { Button, ConfirmDialog } from '#seq-ui-kit'
-import { useSeqUi } from '#seq-ui/adapters'
+import { copyLinkToClipboard } from '#seq-ui/helpers/clipboard'
 import { resolveSeqUiUrl } from '#seq-ui/routes'
 import { delayedLocation } from '#seq-ui/composables/delayed/common'
 import type { DelayedStatus } from '#seq-ui/api/services/delayed'
@@ -21,14 +21,8 @@ export const DelayedActions = defineComponent({
     const route = useRoute()
     const { dialog, pending, disabled, error, confirm } = useDelayedActions(props)
 
-    async function copyLink() {
-      const { notify } = useSeqUi()
-      try {
-        await navigator.clipboard.writeText(resolveSeqUiUrl(delayedLocation(props.id, route)))
-        notify.info('Link copied.')
-      } catch {
-        notify.error('Could not copy the link.')
-      }
+    function copyLink() {
+      return copyLinkToClipboard(() => resolveSeqUiUrl(delayedLocation(props.id, route)))
     }
 
     return () => (

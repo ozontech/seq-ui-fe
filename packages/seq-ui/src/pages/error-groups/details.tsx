@@ -3,7 +3,7 @@ import { RequestError } from '#seq-ui/components/request-error'
 import { computed, defineComponent } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Button } from '#seq-ui-kit'
-import { useSeqUi } from '#seq-ui/adapters'
+import { copyLinkToClipboard } from '#seq-ui/helpers/clipboard'
 import { getErrorGroupsApi, type ErrorDetails } from '#seq-ui/api/services/error-groups'
 import { GroupDistributions } from '#seq-ui/components/error-groups/distributions'
 import { ErrorFilters } from '#seq-ui/components/error-groups/filters'
@@ -14,6 +14,7 @@ import { groupBody, groupId, groupLogs, useGroupFilters, useGroupTime } from '#s
 import { periodQuery } from '#seq-ui/composables/error-groups/period'
 import { useGroupRequest } from '#seq-ui/composables/error-groups/request'
 import { SEQ_UI_ROUTES } from '#seq-ui/routes'
+import { logSource } from '#seq-ui/helpers/log-source'
 
 export default defineComponent({
   name: 'ErrorGroupDetailsPage',
@@ -31,17 +32,8 @@ export default defineComponent({
       (body, signal) => getErrorGroupsApi().post<ErrorDetails>('details', body, signal),
     )
 
-    async function copy() {
-      try {
-        await navigator.clipboard.writeText(window.location.href)
-        useSeqUi().notify.success('Link copied.')
-      } catch {
-        useSeqUi().notify.error('Could not copy the link.')
-      }
-    }
-
     function summary(group: ErrorDetails) {
-      const logs = groupLogs(group.log_tags, group.last_seen_at, filters.value.env)
+      const logs = groupLogs(group.log_tags, group.last_seen_at, filters.value.env, logSource(route).params)
       return (
         <>
           <div class="grid gap-3">
@@ -68,7 +60,7 @@ export default defineComponent({
         {!id.value ? <RequestError message="Invalid error group ID." /> : <>
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h1 class="m-0 text-2xl font-semibold wrap-anywhere">Error group {id.value}</h1>
-            <Button variant="outline" whenClick={copy}>Copy link</Button>
+            <Button variant="outline" whenClick={() => copyLinkToClipboard(window.location.href)}>Copy link</Button>
           </div>
           <ErrorFilters key={id.value} value={filters.value} whenApply={apply} groupId={id.value} details={data.value} />
           <LoadingPanel kind="summary" loading={loading.value} label="Loading error group…">

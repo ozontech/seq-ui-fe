@@ -1,12 +1,14 @@
 import { SeqUiServerService } from "#seq-ui/api/services/seq-ui-server"
 import { getSeqUiAdaptersVersion, useSeqUi } from "#seq-ui/adapters"
+import { clearLimits } from "#seq-ui/api/search-limits"
 
 const createApi = () => {
 	const { http, config } = useSeqUi()
 
-	return {
-		seqUiServer: http(SeqUiServerService, config.apiUrl),
-	}
+	const seqUiServer = http(SeqUiServerService, config.apiUrl)
+	// A host can return the same client for a different source or account.
+	clearLimits(seqUiServer)
+	return { seqUiServer }
 }
 
 let cached: {

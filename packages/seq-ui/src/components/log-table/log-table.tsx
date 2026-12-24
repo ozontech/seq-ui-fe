@@ -8,6 +8,7 @@ import { isAdditionalLogColumn } from '#seq-ui/composables/search/use-log-column
 import type { LogFieldActions } from '#seq-ui/components/log-field/actions'
 import { prop } from "#seq-ui/lib/prop-types";
 import { formatLogTime } from '#seq-ui/helpers/timezones'
+import { isLogId } from '#seq-ui/normalizers/events'
 import { useTimezoneStore } from '#seq-ui/stores/timezone'
 
 import { useDataGrid, useDataGridColumnSettings } from "../data-grid";
@@ -180,7 +181,7 @@ export const LogTable = defineComponent({
             ? <ChevronUp class="size-4 text-muted-foreground"/>
             : <ChevronDown class="size-4 text-muted-foreground transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"/>
           const id = row.original._id
-          if (!props.whenCompareToggle || !id?.trim()) return expand
+          if (!props.whenCompareToggle || !isLogId(id)) return expand
           const selected = props.compareIds?.includes(id) ?? false
           return (
             <div class="flex items-center justify-end gap-2">

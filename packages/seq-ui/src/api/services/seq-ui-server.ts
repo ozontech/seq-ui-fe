@@ -5,7 +5,7 @@ import {
   Api, ContentType, SeqapiV1AggregationFuncDto, SeqapiV1OrderDto, SeqapiV1ErrorCodeDto,
   type SeqapiV1ErrorDto, type SeqapiV1AggregationTsQueryDto, type SeqapiV1SearchRequestDto,
 } from '../generated/seq-ui-server'
-import { normalizeMessage } from '#seq-ui/normalizers/events'
+import { isLogId, normalizeMessage } from '#seq-ui/normalizers/events'
 import type { AggregationConfig } from '#seq-ui/types/aggregations'
 import { normalizeAggregation, normalizeAggregationTS, type NormalizedAggregationTSType, type NormalizedAggregationType } from '#seq-ui/normalizers/aggregations'
 import type { Message, Order } from '#seq-ui/types/messages'
@@ -169,12 +169,14 @@ export class SeqUiServerService extends Api {
 
   async fetchMessageById(id: string, signal?: AbortSignal): Promise<Message | null> {
     try {
-      if (!id || id === '.' || id === '..') return null
+      if (!isLogId(id)) return null
       const { data } = await this.seqapiV1GetEvent(encodeURIComponent(id), { signal })
       const event = data?.event
-      if (!event?.data || !Object.keys(event.data).length) return null
+      if (!event || (!event.time && !Object.keys(event.data ?? {}).length)) return null
+      if (event.id && event.id !== id) throw new Error('Unexpected event ID.')
 
-      return normalizeMessage(event)
+      // Some responses omit the ID already supplied in the request path.
+      return normalizeMessage({ ...event, id })
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 404) return null
       throw error

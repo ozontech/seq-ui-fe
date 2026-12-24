@@ -27,8 +27,9 @@ export const getSeqUiRouter = (): Router => {
 }
 
 /** Абсолютная ссылка на страницу seq-ui с учётом basePath и base URL приложения */
-export const resolveSeqUiUrl = (to: RouteLocationRaw) => {
-	return new URL(getSeqUiRouter().resolve(to).href, window.location.origin).toString()
+export const resolveSeqUiUrl = (to: RouteLocationRaw, router = getSeqUiRouter()) => {
+	// A hash history href starts with # and is relative to the host page.
+	return new URL(router.resolve(to).href, window.location.href).toString()
 }
 
 const joinPath = (base: string, path: string) => `/${[base, path].join('/').split('/').filter(Boolean).join('/')}`

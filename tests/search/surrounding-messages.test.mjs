@@ -15,7 +15,7 @@ test('surrounding logs scope the applied filter to the service and reset the old
   await router.push('/west?env=test&q=old&page=4&order=asc&compare=a,b')
   registerSeqUiRouter(router)
   let url
-  globalThis.window = { location: { origin: 'https://example.org' } }
+  globalThis.window = { location: new URL('https://example.org') }
   globalThis.open = href => { url = new URL(href) }
   t.after(() => {
     delete globalThis.window

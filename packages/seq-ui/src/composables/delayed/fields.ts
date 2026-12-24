@@ -1,6 +1,7 @@
 import { computed, watch, type Ref } from 'vue'
 import { getApi } from '#seq-ui/api/client'
 import { useSeqUi } from '#seq-ui/adapters'
+import { useProfileStore } from '#seq-ui/stores/profile'
 import { useTokensStore } from '#seq-ui/stores/tokens'
 import type { Log } from '#seq-ui/types/messages'
 
@@ -8,9 +9,18 @@ import type { Log } from '#seq-ui/types/messages'
 // catalogue must not block manual entry or fields present in saved documents.
 export function useDelayedFields(rows?: Ref<Log[]>) {
   const tokens = useTokensStore()
-  watch(() => useSeqUi().auth.user.value?.name && getApi().seqUiServer, client => {
-    if (client) void tokens.fetchKeywords().catch(() => undefined)
+  const activeApi = () => useSeqUi().auth.user.value?.name && getApi()
+  watch(activeApi, api => {
+    if (api) void tokens.fetchKeywords().catch(() => undefined)
   }, { immediate: true })
+
+  // Lists and aggregation-only tasks have no log cards to pin fields in.
+  if (rows) {
+    const profile = useProfileStore()
+    watch(() => rows.value.length && activeApi(), api => {
+      if (api) void profile.getPinned().catch(() => undefined)
+    }, { immediate: true })
+  }
 
   return computed(() => {
     const names = new Set<string>()

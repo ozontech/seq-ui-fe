@@ -5,8 +5,43 @@ import { jiti } from './setup.mjs'
 const { effectScope, ref } = await jiti.import('vue')
 const { configureSeqUi } = await jiti.import('#seq-ui/adapters')
 const { useDelayedFields } = await jiti.import('#seq-ui/composables/delayed/fields')
+const { useProfileStore } = await jiti.import('#seq-ui/stores/profile')
 const { useTokensStore } = await jiti.import('#seq-ui/stores/tokens')
 const settle = () => new Promise(resolve => setImmediate(resolve))
+
+test('a saved result loads pinned fields and switches accounts even when the host reuses its HTTP client', async t => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const user = ref({ name: 'first' })
+  let requests = 0
+  const client = {
+    fetchKeywords: async () => [{ name: user.value.name, type: 'keyword' }],
+    getPinnedFields: async () => {
+      requests++
+      return [user.value.name]
+    },
+  }
+  configureSeqUi({ auth: { user }, http: () => client })
+  scope.run(() => useDelayedFields())
+  await settle()
+  assert.equal(requests, 0)
+  const rows = ref([])
+  const fields = scope.run(() => useDelayedFields(rows))
+  await settle()
+  assert.equal(requests, 0)
+  rows.value = [{ _id: 'event' }]
+  await settle()
+  assert.equal(requests, 1)
+  assert.deepEqual(useProfileStore().pinned, ['first'])
+  assert.deepEqual(fields.value, ['first'])
+  user.value = { name: 'second' }
+  assert.deepEqual(fields.value, [])
+  await settle()
+  assert.deepEqual(useProfileStore().pinned, ['second'])
+  assert.deepEqual(fields.value, ['second'])
+  user.value = null
+  assert.deepEqual(fields.value, [])
+})
 
 test('saved exports use the same catalogue on list and detail pages, with a row fallback', async t => {
   const scope = effectScope()

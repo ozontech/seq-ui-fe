@@ -2,7 +2,6 @@ import { computed, defineComponent, type ExtractPublicPropTypes } from 'vue'
 import { Columns2, Copy, X } from 'lucide-vue-next'
 import { useTimezoneStore } from '#seq-ui/stores/timezone'
 import { formatLogTime } from '#seq-ui/helpers/timezones'
-import { useSeqUi } from '#seq-ui/adapters'
 import { copyToClipboard } from '#seq-ui/helpers/clipboard'
 import { prop } from '#seq-ui/lib/prop-types'
 import type { ComparedLog, LogCompare as CompareState } from '#seq-ui/composables/search/use-log-compare'
@@ -58,8 +57,7 @@ export const LogCompare = defineComponent({
       const end = text && span ? text.length - span.end : 0
       const copy = () => {
         const raw = selected.value[index]?.log?.[key]
-        copyToClipboard(typeof raw === 'string' ? raw : JSON.stringify(raw))
-        useSeqUi().notify.info('Value copied')
+        return copyToClipboard(() => typeof raw === 'string' ? raw : JSON.stringify(raw))
       }
       return (
         <TableCell class={['whitespace-pre-wrap align-top font-mono [overflow-wrap:anywhere]', changed && text !== undefined && tone]}>

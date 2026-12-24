@@ -3,6 +3,11 @@ import type { Message } from '#seq-ui/types/messages'
 
 type Event = SeqapiV1EventDto
 
+// Dot segments are resolved by the browser before a request reaches the API.
+export function isLogId(id: unknown): id is string {
+  return typeof id === 'string' && !!id.trim() && id !== '.' && id !== '..'
+}
+
 // A host can supply rawTime as the original timestamp for a formatted row.
 // A field from event.data belongs to the user instead. A symbol survives a
 // row spread without becoming a table column or appearing in copied JSON.

@@ -14,26 +14,22 @@ export const LogViewButtons = defineComponent({
   setup(props) {
     const actions = useLogActions(() => props.log, () => props.query)
     const isLogPage = actions.isLogPage
-    const handleLogOpen = actions.openInNewTab
     const handleCopyPermalink = actions.copyPermalink
     const handleCopyJSON = actions.copyJson
     const handleSurroundingMessagesOpen = actions.openSurrounding
 
     const renderOpenButton = () => {
-      if (isLogPage.value) {
-        return
-      }
+      if (isLogPage.value || !actions.permalink.value) return
 
       return (
-        <Button
-          variant="secondary"
-          whenClick={handleLogOpen}
-        >Open in new tab
+        <Button variant="secondary" asChild>
+          <a href={actions.permalink.value} target="_blank" rel="noopener noreferrer">Open in new tab</a>
         </Button>
       )
     }
 
     const renderCopyPermalinkButton = () => {
+      if (!actions.permalink.value) return
       return (
         <Button
           variant="secondary"

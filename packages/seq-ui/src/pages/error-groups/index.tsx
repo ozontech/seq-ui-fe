@@ -82,7 +82,7 @@ export default defineComponent({
                     {result.value.groups.value.map(group => (
                       <TableRow key={group.hash + ':' + group.source}>
                         <TableCell class="max-w-xl whitespace-normal wrap-anywhere">
-                          {groupLink(group, { ...route.query, returnTo: route.fullPath })}
+                          {groupLink(group, route, route.query)}
                         </TableCell>
                         <TableCell>{group.source || '—'}</TableCell>
                         <TableCell class="text-right tabular-nums">{group.seen_total?.toLocaleString('en') ?? '—'}</TableCell>

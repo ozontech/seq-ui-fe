@@ -70,7 +70,7 @@ export default defineComponent({
                     <TableRow key={group.hash + ':' + group.source}>
                       <TableCell class="tabular-nums text-muted-foreground">{i + 1}</TableCell>
                       <TableCell class="max-w-xl whitespace-normal wrap-anywhere">
-                        {groupLink(group, { ...scope.value, ...periodQuery(period.value), returnTo: route.fullPath })}
+                        {groupLink(group, route, { ...scope.value, ...periodQuery(period.value) })}
                       </TableCell>
                       <TableCell>{group.source || '—'}</TableCell>
                       <TableCell class="text-right tabular-nums">{group.seen_total?.toLocaleString('en') ?? '—'}</TableCell>

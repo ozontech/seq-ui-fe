@@ -8,6 +8,26 @@ const { delayedDocuments } = await jiti.import('#seq-ui/normalizers/delayed-resu
 const time = '2026-01-01T00:00:00.123456789Z'
 const copy = row => JSON.parse(JSON.stringify(denormalizeMessage(row)))
 
+test('direct log lookup uses the requested ID without confusing it with application data', async () => {
+  const { api } = setup(0)
+  const id = 'evt/1+x=?#% номер'
+  let event = { time, data: { id: 'local', message: 'line' } }
+  const calls = []
+  api.seqapiV1GetEvent = async path => {
+    calls.push(path)
+    return { data: { event } }
+  }
+  for (const invalid of ['', ' ', '.', '..']) assert.equal(await api.fetchMessageById(invalid), null)
+  assert.deepEqual(copy(await api.fetchMessageById(id)), { ...event.data, timestamp: time, _id: id })
+  assert.deepEqual(calls, [encodeURIComponent(id)])
+  event = { time, data: {}, id }
+  assert.deepEqual(await api.fetchMessageById(id), normalizeMessage(event))
+  event = { time, id: 'other', data: { message: 'wrong event' } }
+  await assert.rejects(api.fetchMessageById(id), /Unexpected event ID/)
+  event = {}
+  assert.equal(await api.fetchMessageById(id), null)
+})
+
 async function sources(events) {
   const { api, replies } = setup(0)
   replies.push(() => ({ events }))

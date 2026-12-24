@@ -34,8 +34,6 @@ export function loggingAutocomplete(keywords: Ref<LoggingLanguageKeyword[]>): Co
     const word = context.matchBefore(/[a-zA-Zа-яА-ЯёЁ0-9_]*/)
     if (!word) return null
     const wordWithQuotes = context.matchBefore(/[a-zA-Zа-яА-ЯёЁ0-9_"'`]*/)
-    const endQuoteAfter = ['"', '\'', '`'].includes(context.view?.state?.doc?.sliceString?.(context.pos, context.pos + 1) ?? '')
-    const quoteClosed = /^(["'`])[^]*\1$/.test(wordWithQuotes?.text ?? '')
 
     const tree = syntaxTree(context.state)
     const pos = context.pos
@@ -44,36 +42,46 @@ export function loggingAutocomplete(keywords: Ref<LoggingLanguageKeyword[]>): Co
     if (!node) return null
     if ([...binaryOperators, 'NOT'].some((it) => node.name.toUpperCase() === it)) return null
 
-    if (node.prevSibling?.name === 'Exists' && !quoteClosed) {
+    if (node.prevSibling?.name === 'Exists' && (node.name === 'QuotedValue' || node.name === 'UnquotedValue')) {
+      const quote = node.name === 'QuotedValue' ? getText(context, node.from, node.from + 1) : ''
+      const from = node.from + quote.length
+      const closed = !!quote && node.to > from && getText(context, node.to - 1, node.to) === quote
+      if (closed && pos === node.to) return null
       return {
-        from: word.from,
-        options: [
-          ...filterRecords(keywords.value, 'name', word.text).map((keyword) => {
-            return ({
-              label: `${keyword.name}`,
-              type: keyword.type === 'keyword' ? 'property' : 'variable',
-              apply: !endQuoteAfter ? applier(`${keyword.name}${wordWithQuotes?.text[0]} `, 0) : applier(`${keyword.name}`, 1),
-            })
-          }),
-        ],
+        from,
+        to: closed ? node.to - 1 : node.to,
+        options: filterRecords(keywords.value, 'name', getText(context, from, pos)).map(({ name, type }) => {
+          // A dotted key is a single value only inside quotes after _exists_:.
+          const value = !quote && name.includes('.') ? JSON.stringify(name) : name + quote
+          return {
+            label: name,
+            type: type === 'keyword' ? 'property' : 'variable',
+            apply: closed ? applier(name, 1) : applier(value + ' ', 0),
+          }
+        }),
       }
     }
 
     if (node.name === 'Key') {
+      // The parser includes dots, hyphens and @ in a field name. Replacing
+      // just the last word would leave the prefix in the expression twice.
+      const prefix = getText(context, node.from, pos)
+      const hasValue = /^\s*:/.test(getText(context, node.to, context.state.doc.lineAt(node.to).to))
       return {
-        from: word.from,
-        options: [...filterOptions(unaryOperators, word.text).map((operator) => {
+        from: node.from,
+        to: node.to,
+        options: [...filterOptions(hasValue ? [] : unaryOperators, prefix).map((operator) => {
           return ({
             label: `${operator}`,
             type: 'keyword',
             apply: operator === 'NOT' ? applier(`${operator} `, 0) : applier(`${operator}:""`, -1),
             boost: 1000000,
           })
-        }), ...filterRecords(keywords.value, 'name', word.text).map((keyword) => {
+        }), ...filterRecords(keywords.value, 'name', prefix).map((keyword) => {
           return ({
             label: `${keyword.name}`,
             type: keyword.type === 'keyword' ? 'property' : 'variable',
-            apply: applier(`${keyword.name}:""`, -1),
+            apply: hasValue ? applier(keyword.name, 0) : applier(`${keyword.name}:""`, -1),
           })
         })],
       }

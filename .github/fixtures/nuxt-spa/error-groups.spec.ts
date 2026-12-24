@@ -32,6 +32,18 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+test('the copied group URL preserves the service, environment and current filters', async ({ page }) => {
+  await page.goto('/seq/error-groups/' + group.hash + '?env=qa&service=api&filter.zone=east')
+  await page.evaluate(() => {
+    let text = ''
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (value: string) => { text = value }, readText: async () => text },
+    })
+  })
+  await page.getByRole('button', { name: 'Copy link' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url())
+})
+
 test('service filters and new groups survive detail navigation, distribution changes and chart period changes', async ({ page }) => {
   const calls: Request[] = []
   page.on('request', request => { if (request.url().includes('/errorgroups/v1/')) calls.push(request) })

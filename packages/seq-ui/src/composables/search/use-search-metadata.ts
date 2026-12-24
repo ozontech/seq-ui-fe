@@ -12,9 +12,10 @@ export function useSearchMetadata() {
   const profile = useProfileStore()
 
   // The host may change the source or session without remounting the page.
-  watch(() => getApi().seqUiServer, () => {
+  watch(getApi, () => {
     void tokens.fetchKeywords().catch(() => undefined)
     void config.fetchLimits()
+    void profile.getPinned().catch(() => undefined)
   })
 
   const { isLoading, error } = useAsyncState(async () => {

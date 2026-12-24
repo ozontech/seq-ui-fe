@@ -9,6 +9,10 @@ export type LimitsSource = {
 // cancel the lookup for a different block. Never cache a failed lookup.
 const cache = new WeakMap<LimitsSource, { key?: string; request: Promise<Limits> }>()
 
+export function clearLimits(client: LimitsSource) {
+  cache.delete(client)
+}
+
 export function loadLimits(client: LimitsSource, key?: string): Promise<Limits> {
   const cached = cache.get(client)
   if (cached && cached.key === key) return cached.request

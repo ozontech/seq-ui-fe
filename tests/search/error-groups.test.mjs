@@ -5,7 +5,7 @@ import { jiti } from './setup.mjs'
 
 const { ref, effectScope, nextTick } = await jiti.import('vue')
 const { configureSeqUi, useSeqUi } = await jiti.import('#seq-ui/adapters')
-const { groupFilters, groupBody, groupLogs, groupId } = await jiti.import('#seq-ui/composables/error-groups/filters')
+const { groupFilters, groupBody, groupLogs, groupId, useGroupFilters } = await jiti.import('#seq-ui/composables/error-groups/filters')
 const { parsePeriod, periodRequest, periodQuery } = await jiti.import('#seq-ui/composables/error-groups/period')
 const { useGroupRequest } = await jiti.import('#seq-ui/composables/error-groups/request')
 
@@ -38,9 +38,30 @@ test('group logs use the hour ending at last seen and do not widen malformed que
     q: 'service:"a\\"b" AND path:"a\\\\b"', env: 'prod',
     from: '2026-01-01T23:02:00.000Z', to: '2026-01-02T00:02:00.000Z',
   })
+  assert.equal(groupLogs({ message: 'foo*\n\tbar' }, last, '').query.q, 'message:"foo\\*\\n\\tbar"')
   assert.equal(groupLogs({}, last, ''), undefined)
   assert.equal(groupLogs({ service: 'a', 'OR other': 'b' }, last, ''), undefined)
   assert.equal(groupLogs({ service: 'a' }, 'bad', ''), undefined)
+})
+
+test('a direct group link preserves the optional datasource when opening logs or returning to groups', async () => {
+  const { createApp } = await jiti.import('vue')
+  const { createRouter, createMemoryHistory } = await jiti.import('vue-router')
+  const { createSeqUiRoutes } = await jiti.import('#seq-ui/routes')
+  const { logSource } = await jiti.import('#seq-ui/helpers/log-source')
+  const router = createRouter({
+    history: createMemoryHistory('/console/'),
+    routes: createSeqUiRoutes('/seq/:datasource?').map(route => ({ ...route, component: {} })),
+  })
+  const app = createApp({}).use(router)
+  await router.push('/seq/main/error-groups/42?env=qa%2B2&service=api')
+  const { filters, backLink } = app.runWithContext(useGroupFilters)
+  assert.equal(router.resolve(backLink().to).href, '/console/seq/main/error-groups?env=qa%2B2&service=api')
+  const logs = groupLogs({ service: 'api' }, '2026-01-02T00:02:00Z', filters.value.env, logSource(router.currentRoute.value).params)
+  const target = router.resolve(logs)
+  assert.equal(target.path, '/seq/main')
+  assert.equal(target.query.env, 'qa+2')
+  assert.equal(target.query.service, undefined)
 })
 
 test('group requests drop stale results, retry errors and invalidate on session and backend changes', async () => {

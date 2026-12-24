@@ -6,6 +6,7 @@ import { jiti } from './setup.mjs'
 const { effectScope, nextTick, ref } = await jiti.import('vue')
 const { useLogCompare } = await jiti.import('#seq-ui/composables/search/use-log-compare')
 const { changedSpan, compareLogFields } = await jiti.import('#seq-ui/components/log-compare/diff')
+const { normalizeMessage } = await jiti.import('#seq-ui/normalizers/events')
 const log = id => ({ _id: id, message: 'Event ' + id, timestamp: '2026-01-01T10:00:00Z' })
 const settle = () => new Promise(resolve => setImmediate(resolve))
 
@@ -143,6 +144,16 @@ test('field comparison separates missing keys, scalar types, empty strings and s
   const [big] = compareLogFields({ payload: '{"id":9007199254740992}' }, { payload: '{"id":9007199254740993}' })
   assert.equal(big.status, 'Changed')
   assert.equal(big.right, '{"id":9007199254740993}')
+})
+
+test('comparison keeps application rawTime while ignoring a host timestamp on either side', () => {
+  const event = rawTime => normalizeMessage({ id: 'A', time: log('A').timestamp, data: { rawTime } })
+  const host = { ...log('B'), rawTime: new Date() }
+  const compare = (a, b) => compareLogFields(a, b).find(row => row.key === 'rawTime')
+  assert.equal(compare(host, host), undefined)
+  assert.equal(compare(event('before'), event('after')).status, 'Changed')
+  assert.equal(compare(event('before'), host).status, 'Only in first')
+  assert.equal(compare(host, { ...event('after') }).status, 'Only in second')
 })
 
 test('changed spans preserve inserted text and do not split emoji across fragments', () => {

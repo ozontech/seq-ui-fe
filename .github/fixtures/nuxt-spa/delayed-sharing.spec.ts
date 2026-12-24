@@ -48,6 +48,11 @@ test('list and detail copy a clean source-aware link while local navigation reta
   await expect(page.getByText('Loaded documents', { exact: false })).toHaveText('Loaded documents 100')
   await expect(page.getByText('More events matched than could be saved.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0)
+  await page.getByText('Saved row 0', { exact: true }).click()
+  await page.getByRole('button', { name: 'Copy permalink' }).click()
+  const permalink = new URL('/seq/logs/evt-0?env=qa', page.url()).href
+  await expect.poll(read).toBe(permalink)
+  await expect(page.getByRole('link', { name: 'Open in new tab' })).toHaveAttribute('href', permalink)
 })
 
 test('a missing match count is unknown and distinct from a zero result', async ({ page }) => {

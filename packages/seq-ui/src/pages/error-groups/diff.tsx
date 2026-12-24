@@ -11,6 +11,7 @@ import { onlyOneRelease, releaseCount, releaseFilters, releaseRequest, useReleas
 import { useGroupTime, useGroupFilters } from '#seq-ui/composables/error-groups/filters'
 import { useServiceSuggestions } from '#seq-ui/composables/error-groups/suggestions'
 import { SEQ_UI_ROUTES } from '#seq-ui/routes'
+import { logSource } from '#seq-ui/helpers/log-source'
 
 export default defineComponent({
   name: 'ErrorReleaseComparisonPage',
@@ -87,7 +88,7 @@ export default defineComponent({
                 {[release1, release2].map(release => (
                   <TableHead key={release} class="text-right">
                     <RouterLink class="text-primary underline underline-offset-4" to={{
-                      name: SEQ_UI_ROUTES.errorGroups,
+                      name: SEQ_UI_ROUTES.errorGroups, params: logSource(route).params,
                       query: { service, release, order: order.value, source: source || undefined, env: env || undefined, duration: 'all' },
                     }}>Occurrences in {release}</RouterLink>
                   </TableHead>
@@ -100,7 +101,7 @@ export default defineComponent({
               {visible.value.map(group => (
                 <TableRow key={group.hash + ':' + group.source}>
                   <TableCell class="max-w-xl whitespace-normal wrap-anywhere">
-                    {groupLink(group, { service, env: env || undefined, source: source || undefined, returnTo: route.fullPath })}
+                    {groupLink(group, route, { service, env: env || undefined, source: source || undefined })}
                   </TableCell>
                   <TableCell>{group.source || '—'}</TableCell>
                   {[release1, release2].map(name => {

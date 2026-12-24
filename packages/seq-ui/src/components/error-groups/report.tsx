@@ -1,7 +1,8 @@
 import { RequestError } from '#seq-ui/components/request-error'
-import { RouterLink, type LocationQueryRaw } from 'vue-router'
+import { RouterLink, type LocationQueryRaw, type RouteLocationNormalizedLoaded } from 'vue-router'
 import { Button, Input } from '#seq-ui-kit'
 import { SEQ_UI_ROUTES } from '#seq-ui/routes'
+import { logSource } from '#seq-ui/helpers/log-source'
 import type { useGroupReport } from '#seq-ui/composables/error-groups/report'
 
 export function reportField(label: string, value: string, whenChange: (value: string) => void, list?: string) {
@@ -13,11 +14,15 @@ export function reportField(label: string, value: string, whenChange: (value: st
   )
 }
 
-export function groupLink(group: { hash: string; source: string; message: string }, query: LocationQueryRaw) {
+export function groupLink(
+  group: { hash: string; source: string; message: string },
+  route: RouteLocationNormalizedLoaded,
+  query: LocationQueryRaw,
+) {
   const to = {
     name: SEQ_UI_ROUTES.errorGroup,
-    params: { id: group.hash },
-    query: { ...query, source: group.source || query.source },
+    params: { ...logSource(route).params, id: group.hash },
+    query: { ...query, source: group.source || query.source, returnTo: route.fullPath },
   }
   return (
     <RouterLink class="text-primary underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current" to={to}>

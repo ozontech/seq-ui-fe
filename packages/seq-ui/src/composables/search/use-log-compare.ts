@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { Log } from '#seq-ui/types/messages'
+import { isLogId } from '#seq-ui/normalizers/events'
 import type { CompareIds } from './search-state'
 
 type CompareOptions = {
@@ -68,7 +69,7 @@ export function useLogCompare({ ids: readIds, replace, fetchLog }: CompareOption
   }
 
   function toggle(log: Log) {
-    if (!log._id?.trim()) return
+    if (!isLogId(log._id)) return
     const current = selected.value
     if (ids.value.includes(log._id)) {
       select(current.filter(item => item.id !== log._id))
@@ -82,7 +83,7 @@ export function useLogCompare({ ids: readIds, replace, fetchLog }: CompareOption
     // Watch the two strings rather than route object identity. A URL echo must
     // not reopen a closed drawer or discard a remaining single selection.
     watch([() => readIds()?.[0], () => readIds()?.[1]], ([first, second]) => {
-      if (!first?.trim() || !second?.trim() || first === second) {
+      if (!isLogId(first) || !isLogId(second) || first === second) {
         if (selected.value.length === 2) select([], false)
         return
       }

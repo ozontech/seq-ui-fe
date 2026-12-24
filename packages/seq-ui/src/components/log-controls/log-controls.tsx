@@ -2,6 +2,7 @@ import { defineComponent } from "vue";
 import type { ExtractPublicPropTypes } from "vue";
 import { RouterLink, useRouter } from 'vue-router'
 import { SEQ_UI_ROUTES } from '#seq-ui/routes'
+import { logSource } from '#seq-ui/helpers/log-source'
 import { Clock, Download, Play } from "lucide-vue-next";
 import { prop } from "#seq-ui/lib/prop-types";
 
@@ -79,14 +80,14 @@ export const LogControls = defineComponent({
         )}
         {props.whenDelay && router.hasRoute(SEQ_UI_ROUTES.delayedRequests) && (
           <Button asChild variant="ghost">
-            <RouterLink to={{ name: SEQ_UI_ROUTES.delayedRequests, query: { env: router.currentRoute.value.query.env } }}>
+            <RouterLink to={{ name: SEQ_UI_ROUTES.delayedRequests, ...logSource(router.currentRoute.value) }}>
               Delayed requests
             </RouterLink>
           </Button>
         )}
         {router?.hasRoute(SEQ_UI_ROUTES.admin) && useSeqUi().auth.user.value?.name?.trim() && useSeqUi().auth.canManageMassExport?.value === true && (
           <Button asChild variant="ghost">
-            <RouterLink to={{ name: SEQ_UI_ROUTES.admin, query: { env: router.currentRoute.value.query.env } }}>Mass exports</RouterLink>
+            <RouterLink to={{ name: SEQ_UI_ROUTES.admin, ...logSource(router.currentRoute.value) }}>Mass exports</RouterLink>
           </Button>
         )}
       </div>

@@ -2,10 +2,9 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import type { Log } from '#seq-ui/types/messages'
-import { useSeqUi } from '#seq-ui/adapters'
 import { SEQ_UI_ROUTES, resolveSeqUiUrl } from '#seq-ui/routes'
-import { copyObjectToClipboard, copyToClipboard } from '#seq-ui/helpers/clipboard'
-import { denormalizeMessage } from '#seq-ui/normalizers/events'
+import { copyLinkToClipboard, copyObjectToClipboard } from '#seq-ui/helpers/clipboard'
+import { denormalizeMessage, isLogId } from '#seq-ui/normalizers/events'
 import { openSurroundingMessages } from '#seq-ui/helpers/open-surrounding-messages'
 import { logSource } from '#seq-ui/helpers/log-source'
 
@@ -35,23 +34,21 @@ export const useLogActions = (log: MaybeRefOrGetter<Log>, query?: MaybeRefOrGett
 	})
 
 	const permalink = computed(() => {
+		const id = toValue(log)._id
+		if (!isLogId(id) || !router.hasRoute(SEQ_UI_ROUTES.log)) return ''
 		const { params, query } = logSource(route)
-		return resolveSeqUiUrl({ name: SEQ_UI_ROUTES.log, params: { ...params, id: toValue(log)._id }, query })
+		return resolveSeqUiUrl({ name: SEQ_UI_ROUTES.log, params: { ...params, id }, query }, router)
 	})
 
 	const openInNewTab = () => {
-		window.open(permalink.value)
+		if (permalink.value) window.open(permalink.value, '_blank', 'noopener,noreferrer')
 	}
 
 	const copyPermalink = () => {
-		copyToClipboard(permalink.value)
-		useSeqUi().notify.info('The link is successfully copied')
+		if (permalink.value) return copyLinkToClipboard(permalink.value)
 	}
 
-	const copyJson = () => {
-		copyObjectToClipboard(denormalizeMessage(toValue(log)))
-		useSeqUi().notify.info('JSON successfully copied')
-	}
+	const copyJson = () => copyObjectToClipboard(denormalizeMessage(toValue(log)))
 
 	const openSurrounding = (seconds: string) => {
 		openSurroundingMessages(toValue(log), seconds, toValue(query))

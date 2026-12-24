@@ -26,10 +26,10 @@ export const useConfigStore = defineStore('seq-ui/config', () => {
 	}
 
 	const fetchLimits = async () => {
-		const client = getApi().seqUiServer
+		const api = getApi()
 		exportLimit.value = DEFAULT_EXPORT_LIMIT
-		const { maxExportLimit } = await loadLimits(client)
-		if (client !== getApi().seqUiServer) return
+		const { maxExportLimit } = await loadLimits(api.seqUiServer)
+		if (api !== getApi()) return
 		if (maxExportLimit && Number.isInteger(maxExportLimit) && maxExportLimit > 0) exportLimit.value = maxExportLimit
 	}
 

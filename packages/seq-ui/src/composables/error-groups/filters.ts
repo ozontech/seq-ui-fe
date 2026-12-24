@@ -1,5 +1,7 @@
 import { computed } from 'vue'
-import { useRoute, useRouter, type LocationQuery, type LocationQueryRaw } from 'vue-router'
+import { useRoute, useRouter, type LocationQuery, type LocationQueryRaw, type RouteParamsRaw } from 'vue-router'
+import { withFieldCondition } from '#seq-ui/helpers/log-query'
+import { logSource } from '#seq-ui/helpers/log-source'
 import { useTimezoneStore } from '#seq-ui/stores/timezone'
 import { SEQ_UI_ROUTES } from '#seq-ui/routes'
 import { parsePeriod, periodQuery, periodRequest } from './period'
@@ -60,7 +62,7 @@ export function useGroupFilters() {
       if (target.name === SEQ_UI_ROUTES.errorGroupsDiff) return { to: target.fullPath, label: 'Back to release comparison' }
       if (target.name === SEQ_UI_ROUTES.errorGroups) return { to: target.fullPath, label: 'Back to error groups' }
     }
-    return { to: { name: SEQ_UI_ROUTES.errorGroups, query }, label: 'Back to error groups' }
+    return { to: { name: SEQ_UI_ROUTES.errorGroups, params: logSource(route).params, query }, label: 'Back to error groups' }
   }
 
   return {
@@ -77,18 +79,20 @@ export function useGroupTime() {
   return (value: string) => Number.isFinite(Date.parse(value)) ? formatter.value.format(new Date(value)) : '—'
 }
 
-export function groupLogs(tags: Record<string, string> | undefined, lastSeen: string, env: string) {
+export function groupLogs(
+  tags: Record<string, string> | undefined,
+  lastSeen: string,
+  env: string,
+  params: RouteParamsRaw = {},
+) {
   const end = Date.parse(lastSeen)
   const entries = Object.entries(tags ?? {})
   if (!Number.isFinite(end) || !entries.length) return
   // Never run an unrestricted or partially filtered query from malformed group tags.
   if (entries.some(([key, value]) => !/^[\w@.-]+$/.test(key) || typeof value !== 'string')) return
-  const q = entries.map(([key, value]) => {
-    const escaped = value.replace(/[\t\r\n]/g, '').replace(/["\\]/g, '\\$&')
-    return `${key}:"${escaped}"`
-  }).join(' AND ')
+  const q = entries.map(([key, value]) => withFieldCondition('', { type: 'add', key, value })).join(' AND ')
   return {
-    name: SEQ_UI_ROUTES.search,
+    name: SEQ_UI_ROUTES.search, params,
     query: { q, env: env || undefined, from: new Date(end - 3600000).toISOString(), to: new Date(end).toISOString() },
   }
 }

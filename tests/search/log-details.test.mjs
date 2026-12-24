@@ -109,6 +109,31 @@ test('a field search and service errors keep the optional source and environment
   assert.equal(actions.serviceErrors.value, '/console/error-groups?service=billing')
 })
 
+test('permalinks keep the host base, datasource and env in history and hash mode', async t => {
+  t.after(() => { delete globalThis.window })
+  globalThis.window = { location: new URL('https://host.example/console/#/west?q=private') }
+  for (const base of ['/console/', '/console/#']) {
+    const router = createRouter({
+      history: createMemoryHistory(base),
+      routes: [
+        { name: SEQ_UI_ROUTES.search, path: '/:datasource?', component: {} },
+        { name: SEQ_UI_ROUTES.log, path: '/:datasource?/logs/:id', component: {} },
+      ],
+    })
+    await router.push('/west?q=private&env=qa&page=2')
+    const app = createApp({}).use(router)
+    const actions = id => app.runWithContext(() => useLogActions({ _id: id }))
+    const path = base.endsWith('#') ? '/console/#/' : '/console/'
+    assert.equal(actions('a/b').permalink.value, 'https://host.example' + path + 'west/logs/a%2Fb?env=qa')
+    for (const id of ['', ' ', '.', '..']) {
+      const log = actions(id)
+      assert.equal(log.permalink.value, '')
+      assert.equal(log.openInNewTab(), undefined)
+      assert.equal(log.copyPermalink(), undefined)
+    }
+  }
+})
+
 test('live and delayed drafts escape controls, quotes, literal backslashes and wildcard values identically', t => {
   const scope = effectScope()
   t.after(() => scope.stop())

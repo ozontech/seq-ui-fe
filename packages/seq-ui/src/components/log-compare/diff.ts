@@ -1,6 +1,9 @@
+import { isSystemLogField } from '#seq-ui/normalizers/events'
 import type { Log } from '#seq-ui/types/messages'
 
-const hidden = new Set(['_id', 'rawTime', '_unique_key'])
+function comparable(log: Log | undefined, key: string): log is Log {
+  return !!log && Object.hasOwn(log, key) && (key === 'timestamp' || !isSystemLogField(log, key))
+}
 
 // Inspect number tokens in already validated JSON, skipping quoted strings.
 // A JSON.parse reviver only sees the rounded number on older JS engines.
@@ -51,9 +54,9 @@ export function changedSpan(left: string, right: string) {
 
 export function compareLogFields(first?: Log, second?: Log) {
   const keys = new Set([...Object.keys(first ?? {}), ...Object.keys(second ?? {})])
-  return [...keys].filter(key => !hidden.has(key)).map(key => {
-    const left = first && Object.hasOwn(first, key) ? formatValue(first[key]) : undefined
-    const right = second && Object.hasOwn(second, key) ? formatValue(second[key]) : undefined
+  return [...keys].filter(key => comparable(first, key) || comparable(second, key)).map(key => {
+    const left = comparable(first, key) ? formatValue(first[key]) : undefined
+    const right = comparable(second, key) ? formatValue(second[key]) : undefined
     if (!first || !second) return { key, left, right, status: 'Unavailable' }
     if (left === undefined) return { key, left, right, status: 'Only in second' }
     if (right === undefined) return { key, left, right, status: 'Only in first' }

@@ -15,7 +15,6 @@ import styles from './chart.module.css'
 
 import type { AggregationTSData } from '#seq-ui/normalizers/aggregations'
 import type { LinearChartType } from '#seq-ui/constants/aggregation'
-import { useSeqUi } from '#seq-ui/adapters'
 import { copyToClipboard } from '#seq-ui/helpers/clipboard'
 import { formatNumber } from '#seq-ui/helpers/format-number'
 import { getDatasetStatistic } from '#seq-ui/helpers/get-dataset-statistic'
@@ -226,18 +225,15 @@ export const AggregationLinearChartLegend = defineComponent({
     const whenCopyRow = (index: number) => () => {
       const item = props.data[index]
 
-      copyToClipboard(JSON.stringify({
+      return copyToClipboard(() => JSON.stringify({
         [props.field]: item.name,
         ...stats.value[item.name],
-      }))
-
-      useSeqUi().notify.success('Copied successfully')
+      }), 'Copied successfully')
     }
 
     const whenCopyFields = (event: MouseEvent) => {
-    	event.stopPropagation()
-    	copyToClipboard(JSON.stringify(fieldValues.value))
-    	useSeqUi().notify.success('Column values copied to clipboard')
+      event.stopPropagation()
+      return copyToClipboard(() => JSON.stringify(fieldValues.value), 'Column values copied to clipboard')
     }
 
     watch(data, (next, prev) => {

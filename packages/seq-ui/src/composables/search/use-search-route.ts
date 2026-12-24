@@ -1,6 +1,7 @@
 import { computed, watch } from 'vue'
 import { useRouter, type LocationQuery, type LocationQueryRaw, type Router } from 'vue-router'
 import { parsePage } from '#seq-ui/helpers/log-pagination'
+import { isLogId } from '#seq-ui/normalizers/events'
 import { defaultRange, parseRange, type TimeRange } from './range'
 import type { CompareIds, ResultLocation, SearchLocation, SearchNavigation, SearchSpec, WidgetConfig } from './search-state'
 import { aggregationConfig } from './widget-config'
@@ -19,7 +20,7 @@ function decodeCompare(raw: LocationQuery[string]): CompareIds | undefined {
   const ids = Array.isArray(raw) ? raw : raw?.split(',')
   if (ids?.length !== 2) return
   const [a, b] = ids
-  if (!a?.trim() || !b?.trim() || a === b || ids.includes('.') || ids.includes('..')) return
+  if (!isLogId(a) || !isLogId(b) || a === b) return
   return [a, b]
 }
 

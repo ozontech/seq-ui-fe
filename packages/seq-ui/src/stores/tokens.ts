@@ -29,7 +29,7 @@ export const useTokensStore = defineStore('seq-ui/tokens', () => {
 	// Hints belong to the current client and account. The previous client
 	// may finish after a switch, including when an adapter ignores cancellation.
 	let pending: Promise<void> | undefined
-	watch(() => getApi().seqUiServer, () => {
+	watch(getApi, () => {
 		pending = undefined
 		setKeywords([])
 	}, { flush: 'sync' })

@@ -4,6 +4,38 @@ import { jiti } from './setup.mjs'
 
 const { canQueryField } = await jiti.import('#seq-ui/components/log-field/query')
 const { parser } = await jiti.import('#seq-ui/components/expression-input/language/parser')
+const { EditorState } = await jiti.import('@codemirror/state')
+const { CompletionContext } = await jiti.import('@codemirror/autocomplete')
+const { loggingLanguageExtensions } = await jiti.import('#seq-ui/components/expression-input/language')
+const { loggingAutocomplete } = await jiti.import('#seq-ui/components/expression-input/language/completion')
+
+function complete(input, name) {
+  const keywords = { value: [{ name, type: 'keyword' }] }
+  const pos = input.indexOf('|')
+  const state = EditorState.create({ doc: input.replace('|', ''), extensions: loggingLanguageExtensions(keywords) })
+  const result = loggingAutocomplete(keywords)(new CompletionContext(state, pos, true))
+  const option = result?.options.find(item => item.label === name)
+  assert.ok(option, input)
+  const view = { state, dispatch(change) { this.state = state.update(change).state } }
+  option.apply(view, option, result.from, result.to ?? pos)
+  const { doc, selection } = view.state
+  const caret = selection.main.head
+  return doc.sliceString(0, caret) + '|' + doc.sliceString(caret)
+}
+
+test('autocomplete replaces the entire field name and leaves an existing value intact', () => {
+  assert.equal(complete('level:2 AND http.st|', 'http.status'), 'level:2 AND http.status:"|"')
+  assert.equal(complete('x-for|', 'x-forwarded-for'), 'x-forwarded-for:"|"')
+  assert.equal(complete('@time|', '@timestamp'), '@timestamp:"|"')
+  assert.equal(complete('ser|:"web"', 'service'), 'service|:"web"')
+})
+
+test('exists completions close only the opening quote and preserve dotted names', () => {
+  assert.equal(complete('_exists_:"http.st|"', 'http.status'), '_exists_:"http.status"|')
+  assert.equal(complete("_exists_:'http.st|", 'http.status'), "_exists_:'http.status' |")
+  assert.equal(complete('_exists_:se|', 'service'), '_exists_:service |')
+  assert.equal(complete('_exists_:http|', 'http.status'), '_exists_:"http.status" |')
+})
 
 test('query actions accept known scalar fields and preserve zero and false', () => {
   const fields = new Set(['http.status'])

@@ -13,7 +13,7 @@ export const useLogById = (id: MaybeRefOrGetter<string | undefined>) => {
   const state = shallowRef<LogState>({ status: 'loading' })
   const attempt = ref(0)
 
-  watch([() => toValue(id), attempt], async ([logId], _, onCleanup) => {
+  watch([() => toValue(id), getApi, attempt], async ([logId, api], _, onCleanup) => {
     if (!logId) {
       state.value = { status: 'not-found' }
       return
@@ -24,7 +24,7 @@ export const useLogById = (id: MaybeRefOrGetter<string | undefined>) => {
     state.value = { status: 'loading' }
 
     try {
-      const log = await getApi().seqUiServer.fetchMessageById(logId, controller.signal)
+      const log = await api.seqUiServer.fetchMessageById(logId, controller.signal)
       if (controller.signal.aborted) return
       state.value = log ? { status: 'ready', log } : { status: 'not-found' }
     } catch (error) {

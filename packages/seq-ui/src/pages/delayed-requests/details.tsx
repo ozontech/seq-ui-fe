@@ -19,6 +19,7 @@ import { useDelayedResult } from '#seq-ui/composables/delayed/result'
 import { useSavedLayout } from '#seq-ui/composables/delayed/result-widgets'
 import { useLogColumns } from '#seq-ui/composables/search/use-log-columns'
 import { SEQ_UI_ROUTES } from '#seq-ui/routes'
+import { logSource } from '#seq-ui/helpers/log-source'
 import { LS_COLUMNS_KEY } from '#seq-ui/stores/config'
 import { useProfileStore } from '#seq-ui/stores/profile'
 
@@ -30,12 +31,12 @@ export default defineComponent({
     const id = computed(() => route.name === SEQ_UI_ROUTES.delayedRequest && typeof route.params.id === 'string'
       ? route.params.id : undefined)
     const back = computed(() => {
-      const { returnTo, env } = route.query
+      const { returnTo } = route.query
       if (typeof returnTo === 'string' && /^\/[^/\\]/.test(returnTo)) {
         const target = router.resolve(returnTo)
         if (target.name === SEQ_UI_ROUTES.delayedRequests) return target.fullPath
       }
-      return { name: SEQ_UI_ROUTES.delayedRequests, query: { env } }
+      return { name: SEQ_UI_ROUTES.delayedRequests, ...logSource(route) }
     })
     const format = useDelayedDate()
     const result = useDelayedResult(() => id.value)
