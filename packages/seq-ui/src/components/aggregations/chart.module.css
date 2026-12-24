@@ -1,0 +1,184 @@
+.container {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	grid-template-rows: minmax(0, 1fr);
+	gap: 12px;
+	height: 100%;
+	width: 100%;
+	align-items: center;
+}
+
+.pieCanvas {
+	position: relative;
+	height: 100%;
+	width: 100%;
+}
+
+.legend {
+	display: flex;
+	flex: 1 0 50%;
+	flex-direction: column;
+	align-items: start;
+	justify-self: start;
+	width: 100%;
+	max-height: 100%;
+	overflow: auto;
+}
+
+.legendItem {
+	display: flex;
+	flex-direction: row;
+	gap: 4px;
+	align-items: center;
+	justify-content: center;
+}
+
+.legendItemColor {
+	width: 12px;
+	height: 12px;
+
+	border-radius: 6px;
+}
+
+.legendItemText {
+	white-space: nowrap;
+}
+
+.tooltip {
+	font-weight: 400;
+  font-size: 13px;
+  line-height: 16px;
+  letter-spacing: 0;
+
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px;
+
+	background-color: #FFFFFF;
+	border-radius: 8px;
+	box-shadow: 0 8px 16px -2px rgb(0 0 0 / 12%), 0 0 2px rgb(0 0 0 / 12%);
+}
+
+.tooltipLabel {
+	font-weight: 400;
+  font-size: 13px;
+  line-height: 16px;
+  letter-spacing: 0;
+
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.tooltipValue {
+	font-weight: 600;
+  font-size: 13px;
+  line-height: 16px;
+  letter-spacing: 0;
+}
+
+.tooltipTime {
+	font-weight: 400;
+  font-size: 11px;
+  line-height: 12px;
+  letter-spacing: 0;
+
+	margin-top: 4px;
+
+	color: #001122A8;
+}
+
+.linearChartWrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-rows: 60% minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-height: 190px;
+}
+
+.linearLegend {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+	overflow: hidden;
+	border-radius: 12px;
+}
+
+.linearLegendTable {
+	overflow: auto;
+}
+
+/* The four pinned statistics would otherwise cover the series names. */
+@container (max-width: 640px) {
+  .linearLegendTable :is(th, td) {
+    right: auto !important;
+  }
+}
+
+.linearLegend th {
+	padding: 4px 8px;
+}
+
+.linearLegend td {
+	padding: 4px 8px;
+}
+
+.linearLegend tr:hover td {
+	background-color: var(--seq-muted);
+}
+
+.legendCheckbox {
+	margin: 2px 2px 1px;
+}
+
+.legendColor {
+	width: 24px;
+	padding: 4px;
+
+	text-align: center;
+	vertical-align: middle;
+}
+
+.copyButton {
+	color: var(--seq-muted-foreground);
+  cursor: pointer;
+}
+
+.copyColumn,
+.copyColumn svg {
+	width: 16px;
+	min-width: 16px;
+	height: 16px;
+}
+
+.linearLegend td .copyButton {
+	visibility: hidden;
+}
+
+.linearLegend tr:hover td .copyButton {
+	visibility: visible;
+}
+
+.headerContainer {
+	display: inline-flex;
+	gap: 4px;
+	align-items: center;
+}
+
+.legendFilter {
+	width: 300px;
+	padding: 8px;
+}
+
+.active {
+  color: #005BFF;
+}
+
+.legendFilterCaption {
+	padding: 6px 4px 10px;
+}

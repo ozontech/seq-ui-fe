@@ -7,11 +7,11 @@ RUN npm run build-only
 
 FROM nginx:alpine AS runner
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY apps/standalone/nginx.conf /etc/nginx/conf.d/default.conf
 
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder /app/apps/standalone/dist /usr/share/nginx/html
 
 EXPOSE 80
 
-COPY config.sh /config.sh
+COPY apps/standalone/config.sh /config.sh
 CMD ["sh", "/config.sh"]

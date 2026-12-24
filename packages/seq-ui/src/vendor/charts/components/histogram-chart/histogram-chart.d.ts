@@ -1,0 +1,51 @@
+import type { ExtractProps } from '#seq-ui/lib/prop-types';
+import uPlot from 'uplot';
+import type { ChartRenderLegend, ChartRenderLoader, ChartRenderTooltip, TimeSeriesParams } from '../base-chart/types';
+import type { HistogramChartColors, HistogramChartData } from './types';
+export declare const histogramChartProps: {
+    data: import("#seq-ui/lib/prop-types").RequiredProp<HistogramChartData>;
+    timeParams: import("#seq-ui/lib/prop-types").OptionalProp<TimeSeriesParams>;
+    height: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    width: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    isLoading: import("#seq-ui/lib/prop-types").DefaultedProp<boolean>;
+    timezone: import("#seq-ui/lib/prop-types").OptionalProp<string>;
+    axes: import("#seq-ui/lib/prop-types").OptionalProp<uPlot.Axis[]>;
+    plugins: import("#seq-ui/lib/prop-types").OptionalProp<uPlot.Plugin[]>;
+    hooks: import("#seq-ui/lib/prop-types").OptionalProp<uPlot.Hooks.Arrays>;
+    colors: import("#seq-ui/lib/prop-types").OptionalProp<HistogramChartColors>;
+    renderLegend: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderLegend>;
+    renderTooltip: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderTooltip>;
+    renderLoader: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderLoader>;
+};
+export type HistogramChartProps = ExtractProps<typeof histogramChartProps>;
+export declare const HistogramChart: import("vue").DefineComponent<import("vue").ExtractPropTypes<{
+    data: import("#seq-ui/lib/prop-types").RequiredProp<HistogramChartData>;
+    timeParams: import("#seq-ui/lib/prop-types").OptionalProp<TimeSeriesParams>;
+    height: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    width: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    isLoading: import("#seq-ui/lib/prop-types").DefaultedProp<boolean>;
+    timezone: import("#seq-ui/lib/prop-types").OptionalProp<string>;
+    axes: import("#seq-ui/lib/prop-types").OptionalProp<uPlot.Axis[]>;
+    plugins: import("#seq-ui/lib/prop-types").OptionalProp<uPlot.Plugin[]>;
+    hooks: import("#seq-ui/lib/prop-types").OptionalProp<uPlot.Hooks.Arrays>;
+    colors: import("#seq-ui/lib/prop-types").OptionalProp<HistogramChartColors>;
+    renderLegend: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderLegend>;
+    renderTooltip: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderTooltip>;
+    renderLoader: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderLoader>;
+}>, () => import("vue/jsx-runtime").JSX.Element, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {}, string, import("vue").PublicProps, Readonly<import("vue").ExtractPropTypes<{
+    data: import("#seq-ui/lib/prop-types").RequiredProp<HistogramChartData>;
+    timeParams: import("#seq-ui/lib/prop-types").OptionalProp<TimeSeriesParams>;
+    height: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    width: import("#seq-ui/lib/prop-types").OptionalProp<number>;
+    isLoading: import("#seq-ui/lib/prop-types").DefaultedProp<boolean>;
+    timezone: import("#seq-ui/lib/prop-types").OptionalProp<string>;
+    axes: import("#seq-ui/lib/prop-types").OptionalProp<uPlot.Axis[]>;
+    plugins: import("#seq-ui/lib/prop-types").OptionalProp<uPlot.Plugin[]>;
+    hooks: import("#seq-ui/lib/prop-types").OptionalProp<uPlot.Hooks.Arrays>;
+    colors: import("#seq-ui/lib/prop-types").OptionalProp<HistogramChartColors>;
+    renderLegend: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderLegend>;
+    renderTooltip: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderTooltip>;
+    renderLoader: import("#seq-ui/lib/prop-types").OptionalProp<ChartRenderLoader>;
+}>> & Readonly<{}>, {
+    isLoading: boolean;
+}, {}, {}, {}, string, import("vue").ComponentProvideOptions, true, {}, any>;

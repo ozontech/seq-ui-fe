@@ -1,0 +1,4 @@
+/* Сброс стилей Tailwind. Отдельный файл: подключается опцией seqUi.preflight, по умолчанию выключен */
+@layer base;
+
+@import "tailwindcss/preflight.css" layer(base);

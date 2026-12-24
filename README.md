@@ -26,6 +26,24 @@ npm install
 npm run dev
 ```
 
+The dev server proxies API requests to `http://localhost:1111` by default.
+To change the backend, set this in `apps/standalone/.env.development.local`
+and restart `npm run dev`.
+
+```dotenv
+SEQ_UI_DEV_API_URL=http://localhost:5555/
+```
+
+Development ignores `config.json`. The dev proxy forwards `Authorization` and
+`Cookie` to the configured backend and passes `Set-Cookie` back to the browser.
+The host application manages authentication and token storage. Use the
+[`http` adapter](packages/seq-ui/README.md#сервисы-адаптеры) to attach a token.
+
+Preview and production use `SEQ_UI_URL` from `apps/standalone/public/config.json`,
+copied to `dist/config.json` during the build. In Docker, mount the runtime
+configuration at `/usr/share/nginx/html/config.json` before container startup.
+The startup script generates `config.js` from that file.
+
 ### Type-Check, Compile and Minify for Production
 
 ```sh

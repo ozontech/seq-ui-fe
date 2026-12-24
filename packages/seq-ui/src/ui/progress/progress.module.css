@@ -1,0 +1,15 @@
+.indeterminate {
+  width: 40%;
+  transform: translateX(75%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .indeterminate {
+    animation: slide 1.2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(150%); }
+}

@@ -1,0 +1,11 @@
+/* stylelint-disable selector-class-pattern */
+.u-hz .u-cursor-x,
+.u-vt .u-cursor-y,
+.u-hz .u-cursor-y,
+.u-vt .u-cursor-x {
+	border-color: #051b372e;
+}
+
+.u-select {
+	background: #2f9bf91f;
+}

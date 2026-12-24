@@ -1,0 +1,12 @@
+.container {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  align-items: start;
+  min-width: 0;
+}
+
+/* Keep a custom widget full-width unless it explicitly opts into sizing. */
+.container > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}

@@ -1,0 +1,24 @@
+{
+  // Самодостаточный конфиг без extends: Vite/esbuild хоста берёт отсюда настройки
+  // для файлов слоя (декораторы в API-сервисах и Vue JSX), поэтому он нужен и вне монорепо.
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "useDefineForClassFields": true,
+    "jsx": "preserve",
+    "jsxImportSource": "vue",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "paths": {
+      "#seq-ui/*": ["./src/*"],
+      "#seq-ui-kit": ["./src/ui"],
+      "#seq-ui-slots": ["./src/slots"],
+      "#seq-ui-slots/*": ["./src/slots/*"]
+    }
+  },
+  "include": ["src/**/*", "modules/**/*", "nuxt.config.ts"]
+}
